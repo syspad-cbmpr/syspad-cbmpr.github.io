@@ -38,7 +38,7 @@ let tamEsc=false,sel=[],clsOf={},ovm={},fItems='T',fTable='T',fDlg='T',prinPick=
 const LS=[];const fire=()=>LS.forEach(f=>{try{f();}catch(e){console.error(e);}});
 let EXTRA='';
 /* tipo da punição ("de detenção disciplinar"): vermelho e do tamanho dos dias; encolhe só se uma palavra não couber na caixa */
-document.head.insertAdjacentHTML('beforeend','<style id="sp-tipo">#rUnit.tipo{font-family:Montserrat,Barlow,sans-serif;font-weight:800;line-height:1.1;color:var(--redt);font-size:clamp(34px,5vw,60px);white-space:normal;overflow-wrap:normal;max-width:100%;margin:2px 0 6px}@supports (font-size:1cqi){#rUnit.tipo{font-size:clamp(28px,11.5cqi,64px)}}</style>');
+document.head.insertAdjacentHTML('beforeend','<style id="sp-tipo">#rUnit.tipo{font-family:Montserrat,Barlow,sans-serif;font-weight:800;line-height:1.1;color:var(--redt);font-size:clamp(18px,2.4vw,32px);white-space:nowrap;max-width:100%;margin:4px 0 6px}@supports (font-size:1cqi){#rUnit.tipo{font-size:clamp(18px,6cqi,32px)}}</style>');
 function fitTipo(){const el=$('rUnit');if(!el)return;el.style.fontSize='';if(!el.classList.contains('tipo')||!el.clientWidth)return;let fs=parseFloat(getComputedStyle(el).fontSize);while(el.scrollWidth>el.clientWidth+1&&fs>16){fs-=1;el.style.fontSize=fs+'px';}}
 window.addEventListener('resize',fitTipo);
 /* avisos de erro comum: cada módulo manda a sua lista (calc, cmp) e o quadro mostra todas, depois do passo 5 */
