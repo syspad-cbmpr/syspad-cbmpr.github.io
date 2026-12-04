@@ -212,10 +212,39 @@ function limites(nivel, todas, data, ate) {
     return {k: h.k, nome: h.nome, segs};
   });
 }
+/* ---------- cancelamento e retorno de comportamento (RDE, art. 59; Portaria nº 072-Cmt Ex, art. 7º) ----------
+   Art. 7º: com o cancelamento, o militar volta ao grau em que estava por ocasião da punição, ou fica no atual se
+   mais benéfico, salvo se outra punição impedir a reclassificação. Para a ressalva, refaz o histórico sem a punição
+   cancelada: parte do comportamento da época, aplica as outras punições na ordem (art. 51) e a melhoria pelo tempo
+   (art. 51, § 7º, e art. 63) até a data do cancelamento. */
+const nivelEm = (passos, ini, d) => { let n = ini; for (const s of passos) if (s.quando <= d) n = s.para; return n; };
+function semAPunicao(p, ep, todas, ate) {
+  const resto = todas.filter(q => q !== p && !q.cancelada && UNID[q.tipo] && q.data);
+  let lvl = ep.nivel, desde = ep.desde || p.data, t = p.data;
+  const avanca = lim => { for (const s of melhoria(lvl, desde, resto.filter(q => q.data <= t), t)) if (s.quando <= lim) { lvl = s.para; desde = s.quando; } };
+  for (const q of resto.filter(q => q.data >= p.data && q.data <= ate).sort((a, b) => a.data - b.data)) {
+    avanca(q.data); t = q.data > t ? q.data : t;
+    const res = apos(lvl, resto.filter(x => x !== q && x.data <= q.data), [q], q.data).depois;
+    if (ix(res) < ix(lvl)) { lvl = res; desde = q.data; }
+  }
+  avanca(ate);
+  return lvl;
+}
+/* ep = comportamento da época da punição ({nivel, desde}) ou null; ctx = {depois, passos, todas} */
+function retorno(c, ep, ctx) {
+  const p = c.p;
+  if (!UNID[p.tipo]) return {k: 'nao_conta', nivel: null};
+  if (!ep) return {k: 'sem_dado', nivel: null};
+  const atual = nivelEm(ctx.passos, ctx.depois, c.quando);
+  const sem = semAPunicao(p, ep, ctx.todas, c.quando);
+  const impedido = ix(sem) < ix(ep.nivel), alvo = impedido ? sem : ep.nivel;
+  if (ix(atual) >= ix(alvo)) return {k: 'permanece', nivel: atual, epoca: ep.nivel, impedido};
+  return {k: impedido ? 'parcial' : 'volta', nivel: alvo, epoca: ep.nivel, impedido};
+}
 /* ---------- interface ---------- */
 const CALC = window.SYSPAD_CALC;
-if (!CALC || !$('cmpBox')) { window.SYSPAD_CMP = {lerTexto, apos, melhoria, cancelamentos, limites, marco}; return; }
-let hist = [], estadoUlt = null, anterior = null, fichaLida = false;
+if (!CALC || !$('cmpBox')) { window.SYSPAD_CMP = {lerTexto, apos, melhoria, cancelamentos, limites, marco, retorno, semAPunicao}; return; }
+let hist = [], estadoUlt = null, anterior = null, fichaLida = false, linha = [];
 function linhaHist(p, i) {
   return `<tr><td data-l="Data"><input type="date" data-h="${i}" data-c="data" value="${p.data ? iso(p.data) : ''}" aria-label="Data"></td>
   <td data-l="Punição"><select data-h="${i}" data-c="tipo" aria-label="Tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}"${k === p.tipo ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
@@ -237,6 +266,7 @@ $('cmpArq').addEventListener('change', async e => {
     if (r.atual) $('cmpAtual').value = r.atual;
     $('cmpDesde').value = r.desde ? iso(r.desde) : '';
     anterior = r.anterior || null; fichaLida = true;
+    linha = r.registros.filter(g => g.novo && g.data).map(g => ({data: g.data, nivel: g.novo})).sort((a, b) => a.data - b.data);
     hist = r.registros.filter(g => g.tipo).map(g => ({data: g.data, tipo: g.tipo, dias: g.dias, relevada: g.relevada, cancelada: g.cancelada, fatd: g.fatd}));
     const n = hist.length;
     m.textContent = `Ficha lida: comportamento atual ${r.atual ? NOME[r.atual].toUpperCase() : 'não encontrado'}${r.desde ? ' desde ' + br(r.desde) : ''}${anterior ? ` (antes, ${NOME[anterior.nivel].toUpperCase()})` : ''}; ${n} ${n === 1 ? 'punição encontrada' : 'punições encontradas'}. Confira a tabela abaixo antes de usar.`;
@@ -259,7 +289,7 @@ $('cmpHist').addEventListener('change', e => {
 });
 $('cmpHist').addEventListener('click', e => { const b = e.target.closest('[data-rmh]'); if (b) { hist.splice(+b.dataset.rmh, 1); desenhaHist(); } });
 ['cmpAtual', 'cmpDesde', 'cmpData'].forEach(id => $(id).addEventListener('change', calcular));
-$('cmpLimpar').addEventListener('click', () => { hist = []; anterior = null; fichaLida = false; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
+$('cmpLimpar').addEventListener('click', () => { hist = []; anterior = null; fichaLida = false; linha = []; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
 $('cmpData').value = iso(hoje());
 
 function novasPunicoes(est, data) {
@@ -330,6 +360,30 @@ function calcular() {
     : `<p class="lt">Em que casos cai de comportamento</p><p>${semPun ? 'Hoje o militar está' : 'Com esta punição, o militar fica'} no comportamento <b>${NOME[r.depois].toUpperCase()}</b>. Se sofrer <b>uma nova punição</b>, contada da data da publicação:</p>
 <ul>${lim.map(l => `<li><b>${l.nome}:</b> ${fraseSeg(l.segs)}.</li>`).join('')}<li><b>Advertência ou impedimento:</b> permanece (não contam para o comportamento, art. 51, § 5º).</li></ul>
 <p class="hint">Já contam hoje, em prisões equivalentes (2 repreensões = 1 detenção; 2 detenções = 1 prisão, art. 51, § 4º): <b>${pe(u1)}</b> no último ano, <b>${pe(u2)}</b> nos últimos 2 anos e <b>${pe(u5)}</b> nos últimos 5 anos. Referências: 2 no último ano levam ao INSUFICIENTE e mais de 2, ao MAU; mais de 2 em 2 anos tiram do BOM; o ÓTIMO admite até 0,5 em 5 anos; prisão acima de 20 dias leva sempre ao MAU (art. 51, § 6º). Considera uma nova punição de cada vez, sem outra no meio. ${horiz < addAnos(data, 5) ? `Vale até ${br(um(horiz))}; depois disso o militar pode melhorar de comportamento e os limites mudam.` : `Cobre os próximos 5 anos, até ${br(um(horiz))}.`}</p>`;
+  /* quadro: quando cada punição pode ser cancelada e se o militar volta ao comportamento anterior */
+  const epocaDe = p => {
+    if (p.nova) return {nivel: antes, desde: desde || null};
+    const prev = linha.filter(t => t.data < p.data);
+    return prev.length ? {nivel: prev[prev.length - 1].nivel, desde: prev[prev.length - 1].data} : null;
+  };
+  const ctxR = {depois: r.depois, passos, todas};
+  const retL = canc.map(c => ({c, ret: retorno(c, epocaDe(c.p), ctxR)}));
+  const fraseRet = ({c, ret}) => {
+    const N = n => NOME[n].toUpperCase();
+    if (ret.k === 'nao_conta') return 'não muda o comportamento (advertência e impedimento não contam, art. 51, § 5º)';
+    if (ret.k === 'sem_dado') return 'para saber se volta ao comportamento anterior, falta o comportamento da época da punição: leia a ficha do SysCoger';
+    if (ret.k === 'volta') return `<b>volta ao comportamento ${N(ret.nivel)}</b>, que tinha por ocasião da punição`;
+    if (ret.k === 'parcial') return `<b class="cai">não volta ao ${N(ret.epoca)}</b>, que tinha por ocasião da punição, porque outra punição impede; passa ao ${N(ret.nivel)}`;
+    if (ret.impedido) return `permanece no comportamento ${N(ret.nivel)}: <b class="cai">não volta ao ${N(ret.epoca)}</b>, que tinha por ocasião da punição, porque outra punição impede`;
+    return ret.nivel === ret.epoca ? `fica no comportamento ${N(ret.nivel)}, o mesmo que tinha por ocasião da punição` : `permanece no comportamento ${N(ret.nivel)}, mais benéfico que o da época da punição (${N(ret.epoca)})`;
+  };
+  let boxR = $('cmpRet');
+  if (!boxR) { boxR = document.createElement('div'); boxR.id = 'cmpRet'; boxR.className = 'lim'; $('cmpLim').after(boxR); }
+  boxR.innerHTML = `<p class="lt">Cancelamento e volta ao comportamento anterior</p>` + (retL.length
+    ? `<ul>${retL.map(x => `<li><b>${TIPOS[x.c.p.tipo]}${x.c.p.dias ? ' de ' + x.c.p.dias + ' ' + (x.c.p.dias === 1 ? 'dia' : 'dias') : ''}</b> de ${br(x.c.p.data)}${x.c.p.nova ? ' (esta punição)' : ''}${x.c.p.fatd ? ' – FATD ' + esc(x.c.p.fatd) : ''}: ${x.c.quando <= data ? 'já pode ser cancelada' : 'pode ser cancelada a partir de <b>' + br(x.c.quando) + '</b>'}, ${x.c.como}. Com o cancelamento, ${fraseRet(x)}.</li>`).join('')}</ul>
+<p class="hint">Portaria nº 072-Cmt Ex, art. 7º: o cancelamento devolve o comportamento que o militar tinha por ocasião da punição, ou mantém o atual se for mais benéfico, salvo se outra punição impedir. Para isso, a calculadora refaz o histórico sem a punição cancelada. Supõe que não haverá nova punição. O cancelamento a pedido também exige bons serviços e parecer favorável do comandante (art. 59, II e III).</p>`
+    : '<p>Nenhuma punição a cancelar.</p>');
+  estadoUlt.cancelamentos = retL.map(x => ({tipo: x.c.p.tipo, data: iso(x.c.p.data), nova: !!x.c.p.nova, quando: iso(x.c.quando), retorno: x.ret.k, nivel: x.ret.nivel, epoca: x.ret.epoca || null}));
   estadoUlt.limites = lim.map(l => ({hipotese: l.k, faixas: l.segs.map(s => ({desde: iso(s.desde), nivel: s.nivel}))}));
   $('cmpPassos').innerHTML = passos.map(p => `<li><b>${NOME[p.de]} → ${NOME[p.para]}:</b> a partir de ${br(p.quando)} (${distancia(data, p.quando)}). <small>${p.base}.</small></li>`).join('');
   $('cmpCanc').innerHTML = canc.map(c => `<li><b>${TIPOS[c.p.tipo]}${c.p.dias ? ' de ' + c.p.dias + ' ' + (c.p.dias === 1 ? 'dia' : 'dias') : ''}</b> de ${br(c.p.data)}${c.p.nova ? ' (esta punição)' : ''}${c.p.fatd ? ' – FATD ' + esc(c.p.fatd) : ''}: ${br(c.quando)}, ${c.como}.</li>`).join('') + (canc.some(c => UNID[c.p.tipo]) ? '<li><small>Com o cancelamento, o militar volta ao comportamento que tinha na data da punição cancelada, se for mais benéfico, salvo se outra punição impedir a reclassificação (Portaria nº 072-Cmt Ex, art. 7º).</small></li>' : '') || '<li>Nenhuma punição a cancelar.</li>';
