@@ -1,0 +1,362 @@
+/* SYSPAD – Leitura da decisão do FATD (Word ou PDF)
+   Lê o texto no navegador (nada é enviado), marca itens, tamanho, agravantes, atenuantes e
+   preponderância, e confere a punição aplicada com a conta da calculadora. Leitura por regras, sem IA.
+   Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
+(() => {
+const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const ROM = {I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10};
+const NEG = /(afast|nao\s+(?:se\s+)?(?:sao|e|foi|foram|ficou|ficaram|restou|restaram|reconhec|configur|caracteriz|identific|prov|incide|ha\b|houve|se aplica|correspond)|absolv|improced|insubsist|arquiv|exclu[ií]|descaracteriz|rejeit)/;
+const POS = /(reconhecendo|reconhece-se|reconhec|configura|caracteriza|incurs|infring|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|procedente|punid|classific)/;
+
+/* ---------- pdf.js: cópia local (vendor/), com o CDN como reserva ---------- */
+async function carregaPdfjs() {
+  if (window.SYSPAD_PDFJS) return window.SYSPAD_PDFJS;
+  const fontes = [new URL('vendor/', document.baseURI).href, 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/'];
+  let erro;
+  for (const base of fontes) {
+    try {
+      const pdfjs = await import(base + 'pdf.min.mjs');
+      pdfjs.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs';
+      return (window.SYSPAD_PDFJS = pdfjs);
+    } catch (e) { erro = e; }
+  }
+  throw erro || new Error('leitor de PDF indisponível');
+}
+window.SYSPAD_PDF = carregaPdfjs;
+/* ---------- texto do arquivo ---------- */
+async function inflarBrowser(dados) {
+  const ds = new DecompressionStream('deflate-raw');
+  return new Response(new Blob([dados]).stream().pipeThrough(ds)).arrayBuffer();
+}
+async function docxTexto(buf, inflar) {
+  const u = new Uint8Array(buf), dv = new DataView(u.buffer, u.byteOffset, u.byteLength), dec = new TextDecoder();
+  let e = u.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('não é um arquivo Word (.docx)');
+  const total = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true), xml = null;
+  for (let i = 0; i < total; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) break;
+    const met = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lho = dv.getUint32(p + 42, true);
+    const nome = dec.decode(u.subarray(p + 46, p + 46 + nl));
+    if (nome === 'word/document.xml') {
+      const ini = lho + 30 + dv.getUint16(lho + 26, true) + dv.getUint16(lho + 28, true), dados = u.subarray(ini, ini + csz);
+      xml = dec.decode(met === 0 ? dados : new Uint8Array(await (inflar || inflarBrowser)(dados)));
+      break;
+    }
+    p += 46 + nl + el + cl;
+  }
+  if (!xml) throw new Error('documento sem texto');
+  return xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n')
+    .replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, '\u0001$1\u0002').replace(/<[^>]+>/g, '')
+    .replace(/\u0002[^\u0001\n]*?(?=\u0001|\n|$)/g, '').replace(/[\u0001\u0002]/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+async function pdfTexto(buf) {
+  const pdfjs = await carregaPdfjs();
+  const doc = await pdfjs.getDocument({data: new Uint8Array(buf)}).promise;
+  let txt = '';
+  for (let i = 1; i <= doc.numPages; i++) {
+    const tc = await (await doc.getPage(i)).getTextContent(), linhas = new Map();
+    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push([it.transform[4], it.str]); });
+    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += its.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ') + '\n'; });
+  }
+  if (txt.replace(/\s/g, '').length < 20) throw new Error('Este PDF não tem texto: parece escaneado (é uma imagem), e a calculadora não faz leitura de imagem. Envie a decisão em Word (.docx) ou em PDF gerado pelo editor de texto.');
+  return juntaLinhas(txt);
+}
+/* O PDF vem quebrado linha a linha; a análise lê por parágrafo. Junta cada linha à seguinte,
+   salvo quando a linha fecha frase (. ; : ! ?) sem ser abreviatura, ou quando a próxima abre item de lista. */
+const FIM_ABREV = /\b(arts?|fls?|n[ºo°]s?|incs?|al|Sgt|Ten|Cel|Cap|Maj|Of|Cb|Sd|Asp|Cia|Dr|Sr|Exmo|Ex|p|pág|Gen|Cmt|QPBM|QOBM)\.$/i;
+function juntaLinhas(txt) {
+  const ls = txt.split('\n').map(l => l.replace(/\s+$/, '')).filter(l => l.trim());
+  let out = '';
+  ls.forEach((l, i) => {
+    const prox = ls[i + 1] || '';
+    const fecha = /[.;:!?]["”)]?$/.test(l) && !FIM_ABREV.test(l);
+    const abre = /^\s*(?:[a-z]\)|\d{1,2}\.\s|[IVX]{1,4}\s*[–-]\s)/.test(prox);
+    if (/-$/.test(l) && /^\s*[a-zà-ú]/.test(prox) && !/\s-$/.test(l)) { out += l; return; } // palavra hifenizada
+    out += l + (fecha || abre || !prox ? '\n' : ' ');
+  });
+  return out;
+}
+
+/* ---------- análise ---------- */
+const ABREV = /\b(arts?|fls?|n[ºo°]s?|incs?|al|Sgt|Ten|Cel|Cap|Maj|Of|Cb|Sd|Asp|Cia|Dr|Sr|Exmo|Ex|p|pág|Gen|Cmt|QPBM|QOBM)\./gi;
+const clausulas = t => t.replace(ABREV, '$1\u2024').split(/(?<=[.;:])\s+|\n+/).map(s => s.replace(/\u2024/g, '.').trim()).filter(Boolean);
+function numeros(lista) { return (lista.match(/\d{1,3}/g) || []).map(Number).filter(n => n >= 1 && n <= 113); }
+function romanos(lista) { return (lista.match(/\b(?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b/g) || []).map(r => ROM[r]); }
+function polaridade(cl, ini, fim) {
+  const n = norm(cl); let melhor = null;
+  const busca = (rx, sinal) => { const g = new RegExp(rx.source, 'g'); let m; while ((m = g.exec(n))) {
+    const d = m.index + m[0].length <= ini ? ini - (m.index + m[0].length) : m.index >= fim ? (m.index - fim) * 1.5 : 0;
+    if (d <= 160 && (!melhor || d < melhor.d)) melhor = {d, sinal}; } };
+  busca(NEG, -1);
+  { const g = new RegExp(POS.source, 'g'); let m; while ((m = g.exec(n))) {
+    const neg = /\bnao\b/.test(n.slice(Math.max(0, m.index - 25), m.index));
+    const d = m.index + m[0].length <= ini ? ini - (m.index + m[0].length) : m.index >= fim ? (m.index - fim) * 1.5 : 0;
+    if (d <= 160 && (!melhor || d < melhor.d)) melhor = {d, sinal: neg ? -1 : 1}; } }
+  return melhor ? melhor.sinal : 0;
+}
+function analisar(texto) {
+  const t = texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
+  const T = norm(t);
+  let ic = -1; const rc = /\b(conclusao|decido\s*:|resolvo\s*:|ante o exposto|diante do exposto|isto posto|posto isso|pelo exposto|(?:em )?face (?:a|ao) exposto)/g; let mm;
+  while ((mm = rc.exec(T))) ic = mm.index;
+  if (ic < 0) { const rf = /\b(decido|resolvo|dispositivo)\b/g; while ((mm = rf.exec(T))) ic = mm.index; }
+  const concl = ic >= 0 ? t.slice(ic) : '', corpo = ic >= 0 ? t.slice(0, ic) : t;
+  const r = {itens: [], afastados: [], tamanho: null, agr: [], ate: [], prep: 'arit', motivo: '', ligacao: null, comportamento: null, aplicada: null, avisos: []};
+
+  /* itens do Anexo I */
+  const score = new Map();
+  const somar = (txt, pesoPos, pesoNeg) => {
+    for (const cl of clausulas(txt)) {
+      const n = norm(cl);
+      if (/em tese/.test(n)) continue;
+      const rx = /\bite(?:m|ns)\s+((?:n[ºo°]s?\.?\s*)?\d{1,3}(?:\s*(?:,|e)\s*\d{1,3})*)/gi; let m;
+      while ((m = rx.exec(cl))) {
+        const depois = cl.slice(m.index + m[0].length, m.index + m[0].length + 40);
+        if (/^\s*(?:,\s*)?(?:d[oa]s?\s+)?(?:art|§|inciso|al[ií]nea|parte|documento|despacho|relat|boletim|of[ií]cio|memorando|requerimento|termo|portaria|lei|decreto|edital|nota)/i.test(depois) && !/^\s*(?:,\s*)?(?:d[oa]s?\s+)?anexo/i.test(depois)) continue;
+        const s = polaridade(cl, m.index, m.index + m[0].length);
+        for (const k of numeros(m[1])) {
+          const v = score.get(k) || {pos: 0, neg: 0, vistos: 0};
+          v.vistos++; if (s > 0) v.pos += pesoPos; if (s < 0) v.neg += pesoNeg;
+          score.set(k, v);
+        }
+      }
+    }
+  };
+  somar(concl, 3, 3); somar(corpo, 1, 2);
+  for (const [k, v] of [...score.entries()].sort((a, b) => a[0] - b[0])) {
+    if (v.pos > v.neg) r.itens.push(k); else if (v.neg > 0) r.afastados.push(k);
+  }
+  if (!r.itens.length && score.size) { r.itens = [...score.keys()].filter(k => !r.afastados.includes(k)).sort((a, b) => a - b); if (r.itens.length) r.avisos.push('Não ficou claro quais itens foram reconhecidos: marquei os citados sem afastamento. Confira.'); }
+
+  /* tamanho */
+  const rxT = /(natureza|classificad\w*(?:\s+como)?|classific\w*\s+(?:a\s+)?transgress\w*\s+como(?:\s+de\s+natureza)?)\s*[:\-]?\s*(?:de\s+natureza\s+)?["“]?(leve|media|grave)\b/g;
+  const achaT = s => { let m, u = null; const g = new RegExp(rxT.source, 'g'); while ((m = g.exec(norm(s)))) u = m[2]; return u; };
+  const rxT2 = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?(leve|media|grave)\b/;
+  r.tamanho = achaT(concl) || (rxT2.exec(norm(concl)) || [])[1] || achaT(corpo) || null;
+  /* tamanho por item: só quando a mesma frase cita um único item e um único tamanho (a conclusão prevalece) */
+  r.tamanhos = {};
+  const rxTI = /(?:natureza|classificad\w*(?:\s+como)?(?:\s+de\s+natureza)?|classific\w*\s+(?:a\s+)?transgress\w*\s+como(?:\s+de\s+natureza)?)\s*[:\-]?\s*["“]?(leve|media|grave)\b/g;
+  for (const txt of [corpo, concl]) for (const cl of clausulas(txt)) {
+    const n = norm(cl);
+    const tams = [...new Set([...n.matchAll(rxTI)].map(m => m[1]))];
+    if (tams.length > 1) {
+      /* "o item 40 é de natureza média e o item 15, de natureza leve": pares item → tamanho, na ordem, um a um */
+      const tk = [...[...n.matchAll(/\bite(?:m|ns)\s+(?:n[ºo°]s?\.?\s*)?(\d{1,3})(\s*(?:,|e)\s*\d{1,3})?/g)].map(m => ({i: m.index, it: m[2] ? null : Number(m[1])})),
+        ...[...n.matchAll(rxTI)].map(m => ({i: m.index, tam: m[1]}))].sort((a, b) => a.i - b.i);
+      const pares = [];
+      for (let k = 0; k + 1 < tk.length; k += 2) { if (!tk[k].it || !tk[k + 1].tam) { pares.length = 0; break; } pares.push([tk[k].it, tk[k + 1].tam]); }
+      if (pares.length && pares.length * 2 === tk.length) pares.forEach(([it, tam]) => { if (r.itens.includes(it)) r.tamanhos[it] = tam; });
+      else r.tamAmbiguo = true;
+      continue;
+    }
+    if (tams.length !== 1) continue;
+    const its = new Set();
+    for (const m of cl.matchAll(/\bite(?:m|ns)\s+((?:n[ºo°]s?\.?\s*)?\d{1,3}(?:\s*(?:,|e)\s*\d{1,3})*)/gi)) numeros(m[1]).forEach(k => its.add(k));
+    const doc = [...its].filter(k => r.itens.includes(k));
+    if (its.size === 1 && doc.length === 1) r.tamanhos[doc[0]] = tams[0];
+  }
+  if (r.tamanho) {
+    const fr = clausulas(t).map(c => c.trim());
+    const i = fr.findIndex(c => new RegExp('(classific\\w*.{0,40}|natureza\\s+)' + r.tamanho).test(norm(c)));
+    const mesma = i >= 0 ? /(?:porque|pois|em razao d[aoe]s?|uma vez que)\s+(.*)$/i.exec(fr[i]) : null;
+    const just = fr.slice(i + 1, i + 3).filter(c => /^(nao e|porque|pois|em razao)/.test(norm(c)));
+    r.motivoTamanho = (mesma ? mesma[1] : just.join(' ')).replace(/\.$/, '');
+  }
+
+  /* agravantes e atenuantes */
+  const AGR_N = [['a1', /mau comportamento/], ['a2', /pratica simultanea|conexao de duas ou mais/], ['a3', /reincid/], ['a4', /conluio/], ['a5', /abus\w* de (?:sua )?autoridade/],
+    ['a6', /durante o servico|estar de servico|em servico\b/], ['a7', /presenca de subordinad/], ['a8', /premedit/], ['a9', /presenca da tropa|presenca de tropa/], ['a10', /presenca de publico|presenca do publico|em publico/]];
+  const ATE_N = [['t1', /bom comportamento|comportamento (?:bom|otimo|excepcional)/], ['t2', /relevancia de servicos|servicos relevantes|servicos prestados/], ['t3', /evitar mal maior/], ['t4', /defesa propria|defesa de direitos|defesa de seus direitos/], ['t5', /falta de pratica|pouca pratica/]];
+  const VI = {a: 'a6', b: 'a7', c: 'a8', d: 'a9', e: 'a10'};
+  const pos = {agr: new Set(), ate: new Set()}, neg = {agr: new Set(), ate: new Set()};
+  for (const par of t.split(/\n+/)) {
+    const P = norm(par);
+    const temA = /agravante|art\.?\s*20\b/.test(P), temT = /atenuante|art\.?\s*19\b/.test(P);
+    if (!temA && !temT) continue;
+    for (const cl of clausulas(par)) {
+      const n = norm(cl), negada = /\bnao\s+(?:se\s+)?(?:reconhec|incide|ha\b|houve|se aplica|configur|caracteriz)|afast|deixa de (?:se\s+)?reconhecer|rejeit/.test(n);
+      const alvo = negada ? neg : pos;
+      if (temA || /agravante|art\.?\s*20\b/.test(n)) {
+        for (const m of cl.matchAll(/art\.?\s*20\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?([^;.)]{0,70})/g)) {
+          let ult = 0;
+          for (const tk of m[1].matchAll(/\b(VIII|VII|VI|IV|IX|V|III|II|I|X)\b(?:\s*,\s*([a-e])\b)?|al[ií]nea\s*["“]?([a-e])\b|["“(]([a-e])["”)]/g)) {
+            if (tk[1]) { ult = ROM[tk[1]]; if (ult >= 1 && ult <= 5) alvo.agr.add('a' + ult); if (ult === 6 && tk[2]) alvo.agr.add(VI[tk[2]]); }
+            else { const l = tk[3] || tk[4]; if (l && ult === 6) alvo.agr.add(VI[l]); }
+          }
+        }
+        for (const m of cl.matchAll(/(?:incisos?|itens?|agravantes?)\s+((?:VIII|VII|VI|IV|IX|V|III|II|I|X)(?:\s*(?:,|e)\s*(?:VIII|VII|VI|IV|IX|V|III|II|I|X))*)\s*,?\s*(?:d[oa]\s+)?art\.?\s*20\b/gi)) romanos(m[1]).forEach(k => { if (k >= 1 && k <= 5) alvo.agr.add('a' + k); });
+        if (/agravante/.test(n)) AGR_N.forEach(([id, rx]) => { if (rx.test(n)) alvo.agr.add(id); });
+      }
+      if (temT || /atenuante|art\.?\s*19\b/.test(n)) {
+        for (const m of cl.matchAll(/art\.?\s*19\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?((?:IV|V|III|II|I)(?:\s*(?:,|e)\s*(?:IV|V|III|II|I))*)/g)) romanos(m[1]).forEach(k => k <= 5 && alvo.ate.add('t' + k));
+        for (const m of cl.matchAll(/(?:incisos?|itens?|atenuantes?)\s+((?:IV|V|III|II|I)(?:\s*(?:,|e)\s*(?:IV|V|III|II|I))*)\s*,?\s*(?:d[oa]\s+)?art\.?\s*19\b/gi)) romanos(m[1]).forEach(k => k <= 5 && alvo.ate.add('t' + k));
+        if (/atenuante/.test(n) || temT) {
+          ATE_N.forEach(([id, rx]) => { if (rx.test(n) && (temT || /atenuante/.test(n))) alvo.ate.add(id); });
+          if (negada) for (const m of cl.matchAll(/inciso\s+((?:IV|V|III|II|I))\b/g)) neg.ate.add('t' + ROM[m[1]]);
+        }
+      }
+    }
+  }
+  r.agr = [...pos.agr].filter(x => !neg.agr.has(x)).sort((a, b) => +a.slice(1) - +b.slice(1));
+  r.ate = [...pos.ate].filter(x => !neg.ate.has(x)).sort((a, b) => +a.slice(1) - +b.slice(1));
+  if (r.agr.includes('a1') && r.ate.includes('t1')) r.ate = r.ate.filter(x => x !== 't1');
+
+  /* preponderância */
+  const fr = clausulas(t);
+  const ip = fr.findIndex(c => /preponder\w*\s+(?:d[aoe]s?\s+)?(?:a\s+)?(agravante|atenuante)|prepondera\w*\s+(?:a|as|o|os)\s+(agravante|atenuante)/.test(norm(c)) && !/\bnao\b/.test(norm(c).split('preponder')[0].slice(-20)));
+  if (ip >= 0) {
+    const n = norm(fr[ip]);
+    r.prep = /atenuante/.test(n.slice(n.indexOf('preponder'))) && !/agravante/.test(n.slice(n.indexOf('preponder'), n.indexOf('preponder') + 40)) ? 'ate' : 'agr';
+    /* o motivo é a frase seguinte da fundamentação; nunca o dispositivo nem um título de seção */
+    const fimMot = fr.slice(ip + 1, ip + 4).findIndex(c => /^(?:[IVX]+\s*[–-]|conclusao|dispositivo)|\b(?:ante o exposto|diante do exposto|isto posto|posto isso|pelo exposto|face (?:a|ao) exposto|decido|resolvo)\b/.test(norm(c).trim()));
+    const prox = fr.slice(ip + 1, fimMot >= 0 ? ip + 1 + fimMot : ip + 4).filter(c => !/^[a-z]\)/i.test(c) && c.length > 40 && !/^\d+\.\s/.test(c))[0] || '';
+    r.motivo = prox ? prox.replace(/\.$/, '').replace(/^./, c => c.toLowerCase()) : '';
+  }
+
+  /* ligação, comportamento e punição aplicada */
+  if (r.itens.length > 1) {
+    const semCon = /sem conexao|(?:nao|inexiste|inexistindo)\s+(?:ha|havendo|houve|existe|existindo|se verifica)?\s*(?:qualquer\s+)?conexao|ausencia de conexao|(?<!nao (?:sao|foram|sendo) )independentes|art\.?\s*37\s*,?\s*(?:inciso\s*)?vi\b/.test(T);
+    const comCon = /(?<!nao\s)(?<!nao se\s)\b(?:ha|havendo|houve|existe|existindo)\s+conexao|(?<!nao (?:sao|foram|sendo|estao) )\bconex[ao]s?\b|conexao entre/.test(T);
+    r.ligacao = semCon && !comCon ? 'ind' : 'con';
+    if (semCon && comCon) r.avisos.push('A decisão fala em conexão e também em falta de conexão: tratei as faltas como ligadas. Confira a ligação no passo 1.');
+  }
+  for (const cb of T.matchAll(/comportamento\s+(?:atual\s+)?(?:e\s+|no\s+|:\s*)?["“]?(excepcional|otimo|bom|insuficiente|mau)\b/g)) {
+    if (/(passa|passara|ingressa|ingressara|reclassific\w*|cai|caira|para)\s+(?:a|ao|no|para o|para)?\s*$/.test(T.slice(Math.max(0, cb.index - 30), cb.index))) continue;
+    r.comportamento = cb[1]; break;
+  }
+  const base = norm(concl || t);
+  const rxP = /(prisao disciplinar|pres[oa] disciplinarmente|detencao disciplinar|detid[oa] disciplinarmente|impedimento disciplinar|impedid[oa] disciplinarmente|repreensao|repreendid[oa]|advertencia|advertid[oa])/g;
+  /* Todas as punições citadas no dispositivo. Ignora pedido/recurso e a descrição da faixa ("varia da repreensão à detenção").
+     Os dias podem vir depois ("por 03 (três) dias", "de 3 (três) dias", "por 3 dias") ou antes ("3 (três) dias de detenção"). */
+  const aps = []; let mp;
+  while ((mp = rxP.exec(base))) {
+    const antes = base.slice(Math.max(0, mp.index - 160), mp.index);
+    if (/(pedido de|recurso)\s*$/.test(antes.slice(-30)) || /(varia\w*|faixa)\b[^.;:,]{0,40}$/.test(antes)
+      || /(advertencia|repreensao|impedimento disciplinar|detencao disciplinar)\s+(?:a|ate a?)\s*$/.test(antes)) continue;
+    const w = mp[1], tipo = /pris|pres/.test(w) ? 'pri' : /deten|detid/.test(w) ? 'det' : /imped/.test(w) ? 'imp' : /repre/.test(w) ? 'rep' : 'adv';
+    const dep = base.slice(mp.index + w.length);
+    const dm = /^.{0,80}?por\s+0?(\d{1,2})\s*\(/.exec(dep) || /^.{0,80}?(?:por|de|pelo prazo de)\s+0?(\d{1,2})\s*(?:\([^)]{0,40}\)\s*)?dias?\b/.exec(dep)
+      || /\b0?(\d{1,2})\s*(?:\([^)]{0,40}\)\s*)?dias?\s+de\s+(?:punicao\s+de\s+)?$/.exec(antes.slice(-60));
+    const dias = ['pri', 'det', 'imp'].includes(tipo) && dm ? Number(dm[1]) : null;
+    const item = /^[^.;]{0,80}?\bite(?:m|ns)\s+(?:n[ºo°]\s*)?(\d{1,3})/.exec(dep);
+    const ant = aps.find(a => a.tipo === tipo && (a.dias == null || dias == null || a.dias === dias) && !(a.item && item && a.item !== Number(item[1])));
+    if (ant) { if (ant.dias == null) ant.dias = dias; continue; }
+    aps.push({tipo, dias, item: item ? Number(item[1]) : null});
+  }
+  if (aps.length) r.aplicada = {tipo: aps[0].tipo, dias: aps[0].dias};
+  /* mais de uma punição só conta quando cada uma vem ligada a um item ("pelo item 40") */
+  r.aplicadas = aps.length > 1 && aps.every(a => a.item) ? aps.map(a => ({tipo: a.tipo, dias: a.dias, item: a.item})) : (r.aplicada ? [r.aplicada] : []);
+  return r;
+}
+
+/* ---------- interface ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CALC = window.SYSPAD_CALC;
+window.SYSPAD_DEC = {analisar, docxTexto};
+if (!CALC || !$('decArq')) return;
+const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'impedimento disciplinar', rep: 'repreensão', adv: 'advertência'};
+const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
+const AGRT = {a1: 'I (mau comportamento)', a2: 'II (faltas juntas)', a3: 'III (reincidência)', a4: 'IV (conluio)', a5: 'V (abuso de autoridade)', a6: 'VI, a (em serviço)', a7: 'VI, b (frente a subordinado)', a8: 'VI, c (premeditação)', a9: 'VI, d (frente à tropa)', a10: 'VI, e (frente ao público)'};
+const ATET = {t1: 'I (bom comportamento)', t2: 'II (serviços relevantes)', t3: 'III (evitar mal maior)', t4: 'IV (defesa própria ou de direitos)', t5: 'V (pouca prática do serviço)'};
+let lido = null;
+const descreve = a => a ? `${a.dias ? a.dias + ' (' + a.dias + ') ' : ''}${a.dias ? (a.dias === 1 ? 'dia de ' : 'dias de ') : ''}${TIPO[a.tipo]}`.replace(/^(\d+) \(\d+\) /, '$1 ') : '';
+function tipoDaConta(g) {
+  if (g.degraus === 0) return {tipo: g.tamanho === 'grave' ? 'pri' : g.tamanho === 'media' ? 'rep' : 'adv', dias: g.tamanho === 'grave' ? 1 : null};
+  return {tipo: g.tamanho === 'grave' ? 'pri' : g.tamanho === 'media' ? 'det' : 'imp', dias: g.dias};
+}
+function confere() {
+  const box = {set innerHTML(h) { $('decConf').innerHTML = h; if ($('decConf2')) $('decConf2').innerHTML = h; }};
+  if (!lido || !lido.aplicada) { box.innerHTML = ''; return; }
+  const est = CALC.estado(), aps = lido.aplicadas && lido.aplicadas.length ? lido.aplicadas : [lido.aplicada];
+  const igual = (c, a) => c.tipo === a.tipo && (c.dias || null) === (a.dias || null);
+  /* limites legais, valem para qualquer decisão: impedimento até 10 dias; detenção e prisão até 30 (art. 24, parágrafo único, do RDE) */
+  const lim = aps.filter(a => a.dias && a.dias > (a.tipo === 'imp' ? 10 : 30)).map(a => `<p class="dc warn2"><b>Acima do limite legal.</b> A decisão aplicou ${esc(descreve(a))}; ${a.tipo === 'imp' ? 'o impedimento disciplinar vai até 10 (dez) dias' : `a ${TIPO[a.tipo]} vai até 30 (trinta) dias`} (art. 24, parágrafo único, do RDE).</p>`).join('');
+  const FAIXA = {leve: ['adv', 'imp'], media: ['rep', 'det'], grave: ['pri']}, FTXT = {leve: 'da advertência ao impedimento disciplinar', media: 'da repreensão à detenção disciplinar', grave: 'de 1 a 30 dias de prisão disciplinar'}, NT = {leve: 'leve', media: 'média', grave: 'grave'};
+  const foraFaixa = (g, a) => g && !FAIXA[g.tamanho].includes(a.tipo) ? `<p class="dc warn2"><b>Fora da faixa da classificação.</b> A ${TIPO[a.tipo]} não cabe em transgressão ${NT[g.tamanho]}, cuja punição vai ${FTXT[g.tamanho]} (art. 37, I, do RDE). Confira a classificação ou a punição.</p>` : '';
+  if (est.grupos.length !== 1) {
+    if (aps.length === est.grupos.length) {
+      const pares = est.grupos.map(g => ({g, c: tipoDaConta(g), a: aps.find(a => a.item === (CALC.BYID[g.item] || {}).n)}));
+      const ok = pares.every(p => p.a && igual(p.c, p.a));
+      box.innerHTML = lim + (ok
+        ? `<p class="dc ok2"><b>Confere.</b> A decisão aplicou uma punição para cada falta, o mesmo resultado da conta.</p>`
+        : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(aps.map(a => descreve(a) + (a.item ? ' (item ' + a.item + ')' : '')).join('; '))}; a conta dá ${esc(est.grupos.map(g => g.texto + ' (item ' + (CALC.BYID[g.item] || {}).n + ')').join('; '))}. Confira.</p>`);
+    } else box.innerHTML = lim + `<p class="dc warn2">A decisão aplicou ${aps.length === 1 ? 'uma punição' : aps.length + ' punições'}; a conta atual tem ${est.grupos.length}, uma para cada falta (art. 37, VI). Confira a ligação entre as faltas no passo 1.</p>`;
+    return;
+  }
+  const g = est.grupos[0], c = tipoDaConta(g), a = aps[0];
+  if (aps.length > 1) {
+    box.innerHTML = lim + `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${aps.length} punições separadas (${esc(aps.map(x => descreve(x) + ' pelo item ' + x.item).join('; '))}); com as faltas ligadas, a conta dá uma só: ${esc(g.texto)}. Faltas conexas recebem punição única, e cada uma das outras vira agravante (art. 37, VII). Se as faltas não têm ligação, marque “independentes” no passo 1.</p>`;
+    return;
+  }
+  box.innerHTML = lim + (igual(c, a)
+    ? `<p class="dc ok2"><b>Confere.</b> A decisão aplicou ${esc(descreve(a))}, o mesmo resultado da conta.</p>`
+    : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(descreve(a))}; a conta dá ${esc(g.texto)}. Confira as circunstâncias marcadas ou a fundamentação da decisão.</p>` + foraFaixa(g, a));
+}
+$('decArq').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const st = $('decLido'); st.textContent = 'Lendo a decisão…'; $('decRes').hidden = true;
+  lido = null; confere();
+  try {
+    const buf = await f.arrayBuffer();
+    const nome = f.name.toLowerCase();
+    const texto = nome.endsWith('.pdf') ? await pdfTexto(buf) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
+    if (texto === null) throw new Error('Use um arquivo Word (.docx) ou PDF.');
+    const r = analisar(texto); lido = r;
+    if (!r.itens.length) {
+      const fora = [...norm(texto).matchAll(/\bite(?:m|ns)\s+(?:n[ºo°]s?\.?\s*)?(\d{3,})/g)].map(m => Number(m[1])).filter(k => k > 113);
+      if (r.afastados.length) throw new Error(`A decisão afasta ${r.afastados.length === 1 ? 'o item' : 'os itens'} ${r.afastados.join(', ')} e não reconhece transgressão: não há punição a calcular.`);
+      if (fora.length) throw new Error(`A decisão cita ${fora.length === 1 ? 'o item' : 'os itens'} ${[...new Set(fora)].join(', ')}, mas o Anexo I do RDE vai só do item 1 ao 113. Confira o enquadramento.`);
+      throw new Error('Não encontrei itens do Anexo I na decisão.');
+    }
+    const ids = [];
+    const multi = r.itens.length > 1;
+    r.itens.forEach(n => {
+      const vs = CALC.ENT.filter(x => x.n === n), tam = r.tamanhos[n] || (multi ? null : r.tamanho);
+      if (vs.length > 1) ids.push(vs.find(x => tam && x.c === {grave: 'G', media: 'M'}[tam])?.id || vs[0].id);
+      else if (vs.length) ids.push(vs[0].id);
+    });
+    const clsOf = {}, ovm = {}, K = {L: 'leve', M: 'media', G: 'grave'}, R = {L: 1, M: 2, G: 3};
+    const marca = (id, tam) => {
+      const base = K[CALC.BYID[id].c];
+      clsOf[id] = tam;
+      if (tam !== base) ovm[id] = tam === r.tamanho && r.motivoTamanho ? r.motivoTamanho.replace(/^./, c => c.toLowerCase()) : '';
+    };
+    ids.forEach(id => { const t = r.tamanhos[CALC.BYID[id].n]; if (t) marca(id, t); });
+    if (!Object.keys(clsOf).length && r.tamanho && ids.length && multi && r.tamAmbiguo) {
+      r.avisos.push('A decisão cita mais de um tamanho de falta sem ligar cada um ao seu item: ficou a classificação-base de cada item. Confira no passo 2.');
+    } else if (!Object.keys(clsOf).length && r.tamanho && ids.length) {
+      // sem tamanho por item: vale para a falta mais grave pela classificação-base (a principal na conexão)
+      const princ = ids.reduce((a, b) => (R[CALC.BYID[b].c] > R[CALC.BYID[a].c] ? b : a));
+      marca(princ, r.tamanho);
+      if (multi) r.avisos.push(`A decisão não liga o tamanho “${{leve: 'leve', media: 'média', grave: 'grave'}[r.tamanho]}” a um item: apliquei ao item ${CALC.BYID[princ].n}, o mais grave pela classificação-base. Confira.`);
+    }
+    const NT = {leve: 'leve', media: 'média', grave: 'grave'};
+    const tamTxt = ids.length > 1 && Object.keys(clsOf).length
+      ? ids.map(id => `item ${CALC.BYID[id].n}: ${NT[clsOf[id] || K[CALC.BYID[id].c]]}${clsOf[id] ? '' : ' (classificação-base)'}`).join('; ')
+      : ids.length === 1 && clsOf[ids[0]] ? NT[clsOf[ids[0]]] : r.tamanho ? NT[r.tamanho] : 'não encontrado: ficou a classificação-base';
+    CALC.restaurar({sel: ids, clsOf, ovm, link: r.ligacao || 'con', agr: r.agr, ate: r.ate, mode: r.prep, motiv: r.prep === 'arit' ? '' : r.motivo});
+    if (r.comportamento && $('cmpAtual') && !$('cmpAtual').value) { $('cmpAtual').value = r.comportamento; $('cmpAtual').dispatchEvent(new Event('change')); }
+    const li = (rot, val) => `<li><b>${rot}:</b> ${val}</li>`;
+    $('decLista').innerHTML = [
+      li('Itens reconhecidos', r.itens.map(n => 'item ' + n).join(', ')),
+      r.afastados.length ? li('Itens afastados', r.afastados.map(n => 'item ' + n).join(', ')) : '',
+      li('Tamanho', tamTxt),
+      li('Agravantes (art. 20)', r.agr.length ? r.agr.map(a => AGRT[a]).join('; ') : 'nenhuma encontrada'),
+      li('Atenuantes (art. 19)', r.ate.length ? r.ate.map(a => ATET[a]).join('; ') : 'nenhuma encontrada'),
+      li('A conta ficou justa?', r.prep === 'agr' ? 'a decisão reconhece a preponderância das agravantes' : r.prep === 'ate' ? 'a decisão reconhece a preponderância das atenuantes' : 'sem preponderância declarada'),
+      r.comportamento ? li('Comportamento citado', NIVEL[r.comportamento]) : '',
+      li(r.aplicadas && r.aplicadas.length > 1 ? 'Punições aplicadas na decisão' : 'Punição aplicada na decisão', r.aplicadas && r.aplicadas.length > 1 ? r.aplicadas.map(x => descreve(x) + ' (item ' + x.item + ')').join('; ') : r.aplicada ? descreve(r.aplicada) : 'não encontrada')
+    ].join('') + r.avisos.map(a => `<li class="warn2">${esc(a)}</li>`).join('');
+    $('decRes').hidden = false;
+    st.textContent = `Decisão lida: ${f.name}. Os passos abaixo foram preenchidos. Confira cada um.`;
+    confere();
+  } catch (er) {
+    const msg = er && er.message ? (/invalid pdf|unexpected|password|corrupt|missing pdf/i.test(er.message) ? 'O PDF está corrompido, protegido por senha ou não é um PDF válido.' : er.message) : '';
+    lido = null; confere(); st.textContent = 'Não foi possível ler a decisão. ' + msg + ' Preencha os passos à mão.';
+  } finally { e.target.value = ''; }
+});
+$('decLimpar').addEventListener('click', () => { lido = null; $('decRes').hidden = true; $('decLido').textContent = ''; CALC.limpar(); });
+CALC.aoMudar(confere);
+})();

@@ -1,0 +1,33 @@
+-- Unidades do CBMPR (site bombeiros.pr.gov.br, aba Unidades, e mapa de cobertura de nov. 2026).
+-- Agrupadas pelo Comando Regional. Rodar de novo não duplica.
+insert into public.unidades (nome) values
+  ('Comando-Geral - Curitiba'),
+  ('1º CRBM · Comando Regional - Curitiba'),
+  ('1º CRBM · 1º BBM - Curitiba'),
+  ('1º CRBM · 6º BBM - São José dos Pinhais'),
+  ('1º CRBM · 7º BBM - Colombo'),
+  ('1º CRBM · 8º BBM - Paranaguá'),
+  ('1º CRBM · BBM-MAR - Guaratuba'),
+  ('1º CRBM · GOST - Curitiba'),
+  ('1º CRBM · ABMPR - São José dos Pinhais'),
+  ('2º CRBM · Comando Regional - Londrina'),
+  ('2º CRBM · 3º BBM - Londrina'),
+  ('2º CRBM · 11º BBM - Apucarana'),
+  ('2º CRBM · 1º CIBM - Ivaiporã'),
+  ('2º CRBM · 3º CIBM - Santo Antônio da Platina'),
+  ('3º CRBM · Comando Regional - Cascavel'),
+  ('3º CRBM · 4º BBM - Cascavel'),
+  ('3º CRBM · 9º BBM - Foz do Iguaçu'),
+  ('3º CRBM · 10º BBM - Francisco Beltrão'),
+  ('3º CRBM · 13º BBM - Pato Branco'),
+  ('3º CRBM · 14º BBM - Toledo'),
+  ('4º CRBM · Comando Regional - Maringá'),
+  ('4º CRBM · 5º BBM - Maringá'),
+  ('4º CRBM · 2º CIBM - Umuarama'),
+  ('4º CRBM · 4º CIBM - Cianorte'),
+  ('4º CRBM · 5º CIBM - Paranavaí'),
+  ('5º CRBM · Comando Regional - Ponta Grossa'),
+  ('5º CRBM · 2º BBM - Ponta Grossa'),
+  ('5º CRBM · 12º BBM - Guarapuava'),
+  ('5º CRBM · 15º BBM - Irati')
+on conflict (nome) do nothing;

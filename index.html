@@ -1,0 +1,796 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SYSPAD – Calculadora de dosimetria disciplinar</title>
+<meta name="description" content="SYSPAD – Sistema de Processos Administrativos Disciplinares (CBMPR). Calculadora de dosimetria disciplinar – versão piloto.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#001b37">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE institutional work tool proposed to the CBMPR: plain words, exact law, usable without training
+   IDEA the corporation's own slide template (navy panel, red diagonal, light grey field) turned into a working tool; a fire ladder for the result
+   PICTURE the live result in large figures beside a vertical ladder of 11 rungs (base + 10 steps)
+   COLOUR CBMPR: navy #0f2a4a and blue #13488a fields, red #d41f2b rails and actions, yellow #f5c400 on the reached rung, white panels on light grey
+   TYPE Montserrat 800 for titles (as in the template) + Barlow for text
+   LAYOUT laptop: header (emblem panel | title), steps left, result right (sticky), then guide sections; phone: title, result, steps, guide, slim result bar */
+:root{color-scheme:light dark;--navy:#0f2a4a;--red:#d41f2b;--yel:#f5c400;--bg:light-dark(#eef0f4,#0a1728);--panel:light-dark(#ffffff,#10233b);--ink:light-dark(#0f1d2e,#eef2f7);--head:light-dark(#0f2a4a,#ffffff);--mute:light-dark(#566170,#a8b4c3);--line:light-dark(#d6dbe3,#283d58);--blue:light-dark(#13488a,#6b9be0);--field:light-dark(#e6e8ee,#0f2340);--redt:light-dark(#c8102e,#ff7a82)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+html{scroll-padding-top:16px}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,legend,.big{font-family:Montserrat,Barlow,sans-serif;line-height:1.1;color:var(--head)}
+a{color:var(--blue)}
+.hd{display:grid;grid-template-columns:minmax(0,1fr);background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='300'%3E%3Cg fill='none' stroke='%230f2a4a' stroke-opacity='.07'%3E%3Cpath d='M0 120 160 40 330 150 520 60M0 260 140 180 330 150 470 270M160 40 140 180M330 150 360 0M470 270 520 60'/%3E%3C/g%3E%3C/svg%3E") right top/520px 300px}
+.brand{position:relative;background:var(--navy);display:flex;align-items:center;justify-content:center;padding:18px}
+.brand img{width:96px;height:96px;display:block}
+.ttl{padding:20px max(5vw,16px) 22px}
+.ttl .tag{margin:0 0 6px;font-weight:600;color:var(--redt)}
+h1{font-size:clamp(30px,4.4vw,48px);font-weight:800;margin:0 0 10px;padding-bottom:10px;border-bottom:3px solid var(--red);text-wrap:balance}
+.ttl p{margin:0;max-width:72ch}
+.ttl .by{margin-top:10px;font-weight:600;color:var(--head)}
+.badge{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:999px;background:var(--navy);color:#fff;font-size:14px}
+@media(min-width:820px){.hd{grid-template-columns:270px minmax(0,1fr)}.brand{background:var(--red);clip-path:polygon(0 0,100% 0,86% 100%,0 100%);padding:28px 56px 28px 28px}.brand::before{content:"";position:absolute;inset:0;background:var(--navy);clip-path:polygon(0 0,97% 0,83% 100%,0 100%)}.brand img{position:relative;width:150px;height:150px}.ttl{padding:30px max(5vw,24px) 26px 12px}}
+.toc{display:flex;flex-wrap:wrap;gap:4px 20px;padding:10px max(5vw,16px);background:var(--navy)}
+.toc a{color:#fff;font-weight:600;text-decoration:none;padding:4px 0;white-space:nowrap}
+.toc a:hover,.toc a:focus-visible{text-decoration:underline}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,36px) max(5vw,16px);display:grid;gap:28px;grid-template-columns:minmax(0,1fr);grid-template-areas:"res" "ctl"}
+#res{grid-area:res}#ctl{grid-area:ctl}
+@media(min-width:960px){.wrap{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"ctl res";align-items:start}#res{position:sticky;top:16px}}
+fieldset{border:0;margin:0 0 26px;padding:0}
+legend{font-weight:800;font-size:22px;padding:0;margin-bottom:6px}
+.hint{color:var(--mute);font-size:15px;margin:0 0 10px}
+input[type=search],select,textarea{width:100%;font:16px/1.45 Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--mute);border-radius:8px;padding:10px 12px}
+input[type=search]{min-height:44px}
+textarea{min-height:84px;resize:vertical;margin-top:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chips button{min-height:36px;padding:0 12px;font-size:14px;border-width:1px}
+.chips button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+.items{position:relative;max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.it{display:grid;grid-template-columns:auto 2.4em minmax(0,1fr) auto;gap:10px;align-items:start;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.it:last-child{border-bottom:0}
+.it:hover{background:color-mix(in srgb,var(--blue) 6%,var(--panel))}
+.it:has(input:checked){background:color-mix(in srgb,var(--yel) 24%,var(--panel));box-shadow:inset 5px 0 0 var(--red)}
+.it input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--blue)}
+.it b{font-variant-numeric:tabular-nums;color:var(--mute);text-align:right}
+.it span{font-size:15px;line-height:1.4}
+.cl{display:inline-block;min-width:4.6em;text-align:center;font-size:13px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.cl.L{background:var(--blue);color:#fff}.cl.M{background:var(--yel);color:#111}.cl.G{background:var(--red);color:#fff}.cl.V{background:var(--navy);color:#fff}
+.sel{margin-top:10px;padding:12px 14px;border-left:5px solid var(--navy);background:var(--panel);border-radius:0 8px 8px 0}
+.sel p{margin:0}
+.var{display:grid;gap:6px;margin-top:10px}
+.empty{padding:14px;color:var(--mute)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:2px solid var(--navy);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg label{position:relative;display:block;text-align:center;padding:10px 6px;cursor:pointer;font-weight:700;border-left:2px solid var(--navy);min-height:44px}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--navy);color:#fff}
+.seg label:has(input:focus-visible){outline:3px solid var(--yel);outline-offset:-3px}
+.seg small{display:block;font-weight:400;font-size:13px;opacity:.85}
+.list{display:grid;gap:6px}
+.chk,.opt{display:grid;gap:10px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;min-height:44px;background:var(--panel)}
+.chk{grid-template-columns:auto 3.4em minmax(0,1fr)}
+.opt{grid-template-columns:auto minmax(0,1fr)}
+.chk:hover,.opt:hover{border-color:var(--mute)}
+.chk:has(input:checked){border-color:var(--red);background:color-mix(in srgb,var(--red) 7%,var(--panel))}
+.opt:has(input:checked){border:2px solid var(--navy);padding:9px 11px}
+.chk input,.opt input{width:20px;height:20px;accent-color:var(--red);margin:2px 0 0}
+.chk b{color:var(--mute);font-weight:600;white-space:nowrap}
+.chk span,.opt strong{font-weight:600}
+.opt strong{display:block}
+.chk small,.opt small{display:block;font-weight:400;color:var(--mute);font-size:14px;line-height:1.4;margin-top:2px}
+.opt em{display:inline-block;margin-top:6px;font-style:normal;font-weight:600;font-size:14px;padding:2px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
+.chk.dis{opacity:.45}
+input[type=search]:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.chk:has(input:focus-visible),.opt:has(input:focus-visible),.it:has(input:focus-visible){outline:3px solid var(--yel);outline-offset:2px}
+.warn{display:none;margin-top:8px;padding:8px 12px;border-left:4px solid var(--red);background:var(--panel);font-size:14px}
+.warn.on{display:block}
+.panel{background:var(--panel);border-radius:12px;padding:clamp(16px,2.4vw,28px);border:1px solid var(--line);border-top:6px solid var(--red)}
+.lbl{font-size:15px;color:var(--mute);margin:0}
+.itm{margin:0 0 6px;font-weight:600}
+.big{font-weight:800;font-size:clamp(34px,5vw,60px);margin:2px 0 0;white-space:nowrap;color:var(--redt);max-width:100%}
+#res{container-type:inline-size}
+@supports (font-size:1cqi){.big{font-size:clamp(28px,11.5cqi,64px)}}
+.unit{font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(19px,2.2vw,24px);margin:4px 0;color:var(--head)}
+.beh{font-size:14px;color:var(--mute);margin:6px 0 18px}
+.beh.alert{color:var(--redt);font-weight:600}
+.cols{display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:520px){.cols{grid-template-columns:11.5em minmax(0,1fr)}}
+.rung{display:grid;grid-template-columns:2em minmax(0,1fr) 4.6em;align-items:center;height:27px;font-size:13px;font-variant-numeric:tabular-nums}
+.rung .n{color:var(--mute);text-align:right;padding-right:6px}
+.rung .r{position:relative;height:100%;border-left:6px solid var(--red);border-right:6px solid var(--red)}
+.rung .r::before{content:"";position:absolute;left:4px;right:4px;top:50%;height:6px;margin-top:-3px;border-radius:3px;background:var(--line)}
+.rung.on .r::before{background:var(--blue)}
+.rung.cur .r::before{background:var(--yel);height:14px;margin-top:-7px;box-shadow:0 0 0 2px var(--navy);animation:pop .35s ease-out}
+.rung .v{padding-left:8px;white-space:nowrap;color:var(--mute)}
+.rung.cur .v{color:var(--ink);font-weight:700}
+@keyframes pop{from{transform:scaleX(.6)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.rung.cur .r::before{animation:none}}
+.steps{margin:0;padding-left:1.3em;font-size:15px}
+.steps li{margin-bottom:6px}
+.steps b{font-weight:700}
+.out h3{font-size:19px;margin:22px 0 8px}
+.out textarea{min-height:150px;font-size:15px;background:var(--bg)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:8px 16px;border-radius:8px;line-height:1.25;text-align:left;border:2px solid var(--navy);background:var(--panel);color:var(--head);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:active{transform:translateY(1px)}
+.ok{font-size:14px;color:var(--mute);align-self:center}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:1px solid var(--line)}
+.band.alt{background:var(--panel)}
+.in{max-width:1240px;margin:0 auto}
+.band h2{font-size:clamp(26px,3.4vw,36px);font-weight:800;margin:0 0 8px}
+.band .lead{margin:0 0 20px;max-width:75ch;color:var(--mute);font-size:17px}
+.how{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,14em),1fr));list-style:none;margin:0;padding:0;counter-reset:s}
+.how li{counter-increment:s;border-top:5px solid var(--red);padding-top:10px}
+.how li::before{content:"Passo " counter(s);display:block;font-family:Montserrat,sans-serif;font-weight:800;font-size:18px;color:var(--head);margin-bottom:2px}
+.forms{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,20em),1fr));margin:0 0 14px}
+.forma{border:2px solid var(--red);border-radius:10px;padding:14px 16px;background:var(--panel)}
+.forma p{margin:0}
+.forma .ft{font:800 18px Montserrat,sans-serif;color:var(--head);margin-bottom:6px}
+.sizes{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));margin-bottom:22px}
+.size{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
+.size h3{font-size:20px;margin:6px 0}
+.size p{margin:0 0 6px;font-size:15px}
+.tblbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.tblbar input{max-width:24em}
+.scroll{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:var(--panel)}
+th,td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--navy);color:#fff;font-family:Montserrat,sans-serif;font-size:14px}
+td.n{font-variant-numeric:tabular-nums;color:var(--mute);text-align:right;width:3em}
+td.c{width:7em}
+.note{margin:14px 0 0;max-width:85ch;font-size:15px}
+.rules{display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:800px){.rules{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.rules ol{margin:0;padding-left:1.3em}
+.rules li{margin-bottom:8px}
+.ex{border:2px solid var(--navy);border-radius:10px;padding:16px 18px;background:var(--bg)}
+.ex h3{font-size:20px;margin:0 0 8px}
+.ex .sum{font-family:Montserrat,sans-serif;font-size:22px;font-weight:800;margin:8px 0 0;color:var(--redt)}
+.faq{display:grid;gap:18px 32px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:800px){.faq{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.faq h3{font-size:18px;margin:0 0 4px}
+.faq p{margin:0}
+.infobtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:8px;line-height:1.25;text-align:left;border:2px solid var(--red);background:var(--panel);color:var(--head);font:700 15px Barlow,sans-serif;cursor:pointer}
+.infobtn::before{content:"i";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font:800 14px Montserrat,sans-serif}
+.infobtn:hover{background:color-mix(in srgb,var(--red) 8%,var(--panel))}
+.ttl .infobtn{margin:12px 0 0 10px}
+@media(max-width:600px){.ttl .infobtn{margin-left:0}}
+.why{margin-top:8px!important;font-size:15px;color:var(--ink)}
+.why b{color:var(--head)}
+.linkbtn{background:none;border:0;padding:0;min-height:0;color:var(--blue);font:600 15px Barlow,sans-serif;text-decoration:underline;cursor:pointer}
+dialog#dlg{width:min(980px,100vw - 24px);max-height:min(92vh,100dvh - 24px);padding:0;border:0;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0 / .35);overflow:hidden}
+dialog#dlg[open]{display:flex;flex-direction:column}
+dialog#dlg::backdrop{background:rgb(10 23 40 / .6)}
+.dh{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:16px clamp(16px,3vw,28px);background:var(--navy);border-bottom:4px solid var(--red)}
+.dh h2{margin:0;color:#fff;font-family:Montserrat,sans-serif;font-weight:800;font-size:clamp(19px,2.4vw,26px);line-height:1.2}
+.dh button{flex:none;background:transparent;color:#fff;border-color:#fff}
+.db{overflow:auto;padding:clamp(16px,3vw,28px);overscroll-behavior:contain}
+.db h3{font-family:Montserrat,sans-serif;font-size:20px;margin:24px 0 8px;color:var(--head)}
+.db h3:first-child{margin-top:0}
+.db p{margin:0 0 10px;max-width:80ch}
+.quote{border-left:5px solid var(--red);padding:10px 16px;background:var(--bg);border-radius:0 8px 8px 0;margin:12px 0 4px;font-weight:600;max-width:80ch}
+.crit{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));margin:10px 0}
+.crit div{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.crit p{margin:8px 0 0;font-size:15px}
+.wl{display:grid;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:10px}
+.wi{padding:12px 14px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:2.6em minmax(0,1fr);gap:4px 12px}
+.wi:last-child{border-bottom:0}
+.wi .nn{font-family:Montserrat,sans-serif;font-weight:800;font-size:18px;color:var(--head);text-align:right}
+.wi .tt{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.wi .tt span:first-child{font-weight:600}
+.wi .wy{grid-column:2;font-size:15px;color:var(--mute)}
+.wi .wy b{color:var(--ink)}
+.refs{margin:0;padding-left:1.2em;font-size:15px}
+.refs li{margin-bottom:8px}
+.q2{font-family:Montserrat,sans-serif;font-weight:800;font-size:17px;color:var(--head);margin:16px 0 8px}
+.lab{display:block;font-weight:700;margin:12px 0 6px}
+#prin{min-height:44px}
+.selist{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.selist li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:15px}
+.selist b{text-align:right;font-variant-numeric:tabular-nums}
+.selist span.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.selist button{min-height:32px;padding:0 10px;font-size:14px;border-width:1px}
+.szrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:var(--panel)}
+.szrow p{margin:0 0 8px;font-weight:600}
+.szrow p small{font-weight:400;color:var(--mute)}
+.szrow textarea{margin-top:8px}
+.multi{margin:6px 0 16px;display:grid;gap:8px}
+.multi div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:10px 12px;border-left:5px solid var(--red);background:var(--bg);border-radius:0 8px 8px 0}
+.multi strong{font-family:Montserrat,sans-serif;font-weight:800;font-size:18px;color:var(--redt);text-align:right}
+.cols.noladder{grid-template-columns:minmax(0,1fr)}
+.cols.noladder .ladder{display:none}
+
+.mod{display:block;font-style:normal;font-weight:700;font-size:14px;color:var(--head);margin-top:4px}
+.wi .mm{font-weight:700;color:var(--head)}
+.tl{max-height:560px;overflow:auto;position:relative;background:var(--panel)}
+.tsel{margin:12px 0 0;padding:10px 14px;border-left:5px solid var(--red);background:var(--panel);border-radius:0 8px 8px 0;font-size:15px}
+.foot{background:var(--navy);color:#dfe6ef;padding:28px max(5vw,16px) 96px;font-size:14px}
+.foot p{margin:0 auto 8px;max-width:1240px}
+.foot b{color:#fff}
+.foot .alerta{border:2px solid #f2c200;border-left-width:8px;border-radius:8px;padding:12px 16px;margin-bottom:16px;background:rgba(242,194,0,.10);color:#fff;font-size:15px}
+.bar{display:none}
+@media(max-width:959px){.bar{display:flex;position:fixed;left:0;right:0;bottom:0;justify-content:space-between;gap:12px;align-items:center;padding:10px max(5vw,16px) calc(10px + env(safe-area-inset-bottom,0px));background:var(--navy);color:#fff;font-weight:600;z-index:5;border-top:3px solid var(--red)}.bar span:last-child{font-family:Montserrat,sans-serif;font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
+@media(max-width:600px){.it{grid-template-columns:auto 2.2em minmax(0,1fr)}.it .cl{grid-column:3;justify-self:start}.stack thead{display:none}.stack tr{display:grid;grid-template-columns:3em minmax(0,1fr);padding:8px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 6px}.stack td.c{grid-column:2;width:auto}}
+
+[hidden]{display:none!important}
+dialog.dl{width:min(860px,100vw - 24px);max-height:min(92vh,100dvh - 24px);padding:0;border:0;border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0 / .35);overflow:hidden}
+dialog.dl[open]{display:flex;flex-direction:column}
+dialog.dl::backdrop{background:rgb(10 23 40 / .6)}
+.sh{background:#001b37;color:#fff;display:grid;grid-template-columns:minmax(0,1fr);border-bottom:5px solid var(--red)}
+.sh-logo{display:flex;align-items:center;justify-content:center}
+.sh-logo img{display:block;width:min(100%,560px);height:auto}
+.sh-ttl{padding:4px max(5vw,16px) 18px}
+.sh .tag{margin:0 0 6px;font-weight:600;color:#ff8f96;font-size:15px}
+.sh h1{color:#fff;font-size:clamp(22px,3.2vw,34px);font-weight:800;margin:0 0 6px;border:0;padding:0;text-wrap:balance}
+.sh .sub{margin:0 0 8px;color:var(--yel);font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(15px,1.7vw,19px)}
+.sh .by{margin:0;color:#dfe6ef;font-size:14px}
+.ub{display:flex;gap:10px;align-items:center;margin-left:auto;padding:6px 0;font-size:14px;color:#dfe6ef;flex:none}
+.tabs .ub button{border:2px solid #fff;border-radius:8px;min-height:36px;padding:0 12px;font-size:15px}
+.ub span{max-width:46ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ub button{min-height:36px;background:transparent;color:#fff;border-color:#fff}
+@media(min-width:980px){.sh{grid-template-columns:minmax(0,500px) minmax(0,1fr);align-items:center}.sh-ttl{padding:18px max(3vw,16px) 18px 8px}}
+@media(max-width:700px){.ub span{display:none}}
+.tabs{display:flex;align-items:center;gap:4px;overflow-x:auto;padding:0 max(5vw,16px);background:var(--navy);position:sticky;top:0;z-index:4}
+.tabs button{flex:none;background:transparent;color:#fff;border:0;border-bottom:4px solid transparent;border-radius:0;min-height:48px;padding:0 14px;font-size:16px}
+.tabs button[aria-current=page]{border-bottom-color:var(--yel);color:var(--yel)}
+.tabs button:hover{background:rgb(255 255 255 / .06)}
+.loading{padding:60px 16px;text-align:center;color:var(--mute)}
+.auth{padding:clamp(24px,5vw,56px) max(5vw,16px);display:grid;gap:20px;justify-items:center}
+.card{width:min(100%,520px);background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--red);border-radius:12px;padding:clamp(18px,3vw,28px)}
+.card h2{font-family:Montserrat,sans-serif;font-weight:800;font-size:24px;margin:0 0 12px;color:var(--head)}
+.card p{margin:0 0 12px}
+form label,.save label,.filters label,.dl label{display:grid;gap:4px;font-weight:600;font-size:15px;margin-bottom:12px}
+input[type=email],input[type=password],input[type=text],input[type=number]{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--mute);border-radius:8px;padding:10px 12px;min-height:44px}
+label.ck{display:flex;gap:10px;align-items:flex-start;font-weight:500}
+label.ck input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--red);flex:none}
+.card .pri{width:100%}
+.small{font-size:15px;color:var(--mute)}
+.msg{min-height:1.4em;margin:10px 0 0;font-weight:600}
+.msg.erro{color:var(--redt)}
+.msg.ok{color:light-dark(#1b6b35,#7fd39a)}
+.aviso{max-width:520px;font-size:14px;color:var(--mute);text-align:center;margin:0}
+.notebar{max-width:1240px;margin:16px auto 0;padding:10px 14px;border-left:5px solid var(--yel);background:var(--panel);border-radius:0 8px 8px 0}
+body.na-calc .notebar{margin:16px max(5vw,16px) 0}
+.sim{margin-top:10px;padding:12px 14px;border-left:5px solid var(--blue);background:var(--panel);border-radius:0 8px 8px 0;font-size:15px}
+.sim h3{font-family:Montserrat,sans-serif;font-size:16px;margin:0 0 6px;color:var(--head)}
+.sim p{margin:0 0 6px}
+.save{margin-top:24px;padding-top:18px;border-top:2px solid var(--line)}
+.save h3{margin-top:0}
+.g3{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))}
+.pg{max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,36px) max(5vw,16px)}
+.pg h2{font-family:Montserrat,sans-serif;font-weight:800;font-size:clamp(24px,3vw,32px);margin:0 0 6px;color:var(--head)}
+.pg .lead{color:var(--mute);margin:0 0 16px}
+.filters{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,11em),1fr));align-items:end}
+.filters .btns{margin:0 0 12px}
+.tbl{border-collapse:collapse;width:100%;font-size:15px;background:var(--panel)}
+.tbl th,.tbl td{text-align:left;vertical-align:top;padding:9px 12px;border-bottom:1px solid var(--line)}
+.tbl th{position:sticky;top:0;background:var(--navy);color:#fff;font-family:Montserrat,sans-serif;font-size:14px}
+.tbl tr.pend td{background:color-mix(in srgb,var(--yel) 18%,var(--panel))}
+.tbl .acts{white-space:nowrap}
+.tbl .acts button{min-height:36px;padding:0 12px;margin:0 6px 4px 0}
+.tbl select{min-height:40px}
+@media(max-width:700px){.tbl thead{display:none}.tbl tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}.tbl td{display:grid;grid-template-columns:7em minmax(0,1fr);gap:8px;border:0;padding:4px 10px}.tbl td::before{content:attr(data-l);font-weight:700;color:var(--mute)}.tbl td.acts{display:block}.tbl td.acts::before{content:none}}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:18px}
+.box h3{font-family:Montserrat,sans-serif;font-size:19px;margin:0 0 10px;color:var(--head)}
+.pgrid{display:grid;gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,24em),1fr))}
+.tiles{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,13em),1fr));margin:16px 0 20px}
+.tile{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--navy);border-radius:10px;padding:14px 16px}
+.tile .tv{font-family:Montserrat,sans-serif;font-weight:800;font-size:34px;margin:0;color:var(--head);font-variant-numeric:tabular-nums}
+.tile .tr{margin:2px 0 0;font-weight:600}
+.tile .ts{margin:4px 0 0;font-size:14px;color:var(--mute)}
+.bars{width:100%;border-collapse:collapse;font-size:15px}
+.bars th{position:static;background:none;color:var(--ink);font:600 15px Barlow,sans-serif;text-align:left;padding:5px 10px 5px 0;width:38%;vertical-align:middle;border:0}
+.bars td{border:0}
+.bars td{padding:5px 0;vertical-align:middle}
+.bars td.num{width:6.5em;text-align:right;font-variant-numeric:tabular-nums;padding-left:10px}
+.bars small{color:var(--mute)}
+.bar-t{display:block;height:14px}
+.bar-f{display:block;height:100%;background:var(--blue);border-radius:0 4px 4px 0;min-width:4px}
+.coms{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.coms li{border-bottom:1px solid var(--line);padding-bottom:8px}
+.coms small{display:block;color:var(--mute);margin-top:2px}
+.inline{display:flex;flex-wrap:wrap;gap:8px}
+.inline input{flex:1 1 14em}
+.unl{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(14em,1fr))}
+.unl li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+.unl label.ck{margin:0}
+.roles dt{font-weight:700;margin-top:8px}
+.roles dd{margin:0 0 0 0;color:var(--mute)}
+.meta{color:var(--mute);margin:0 0 8px}
+.res{font-family:Montserrat,sans-serif;font-weight:700;color:var(--head)}
+#cTxt{min-height:180px;font-size:15px;background:var(--bg)}
+.nota{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border:2px solid var(--navy);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.nota label{position:relative;text-align:center;padding:10px 4px;margin:0;border-left:2px solid var(--navy);cursor:pointer;font-family:Montserrat,sans-serif;font-size:18px;display:block}
+.nota label:first-child{border-left:0}
+.nota input{position:absolute;opacity:0;pointer-events:none}
+.nota label:has(input:checked){background:var(--navy);color:#fff}
+.nota label:has(input:focus-visible){outline:3px solid var(--yel);outline-offset:-3px}
+.nota-leg{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin:-6px 0 12px}
+.sobre p,.sobre li{max-width:80ch}
+body:not(.na-calc) .bar{display:none!important}
+
+.upl{display:inline-flex;position:relative;cursor:pointer;margin:2px 0 6px;max-width:100%}
+.upl input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.upl span{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:8px;line-height:1.25;text-align:left;border:2px solid var(--red);background:var(--panel);color:var(--head);font:700 15px Barlow,sans-serif}
+.upl span::before{content:"";flex:0 0 16px;width:16px;height:20px;background:var(--red);clip-path:polygon(0 0,70% 0,100% 28%,100% 100%,0 100%)}
+.upl:has(input:focus-visible) span{outline:3px solid var(--yel);outline-offset:2px}
+#cmpBox select,#cmpBox input[type=date],#cmpBox input[type=number]{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--mute);border-radius:8px;padding:8px 10px;min-height:44px}
+#cmpBox label{display:grid;gap:4px;font-weight:600;font-size:15px;margin-bottom:10px}
+#cmpBox .g3{display:grid;gap:0 12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,10em),1fr))}
+#cmpBox .lab{font-weight:700;margin:6px 0}
+#cmpBox .tbl{border-collapse:collapse;width:100%;font-size:15px;background:var(--panel)}
+#cmpBox .tbl th,#cmpBox .tbl td{text-align:left;vertical-align:middle;padding:6px 8px;border-bottom:1px solid var(--line)}
+#cmpBox .tbl th{position:static;background:var(--navy);color:#fff;font:700 13px Montserrat,sans-serif}
+#cmpBox .tbl input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+#cmpBox .tbl td.acts button{min-height:36px;padding:0 10px;font-size:14px}
+#cmpBox .tbl input[type=number]{max-width:5em}
+#cmpBox .tbl thead{display:none}#cmpBox .tbl tr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,.7fr);gap:8px 10px;padding:10px 8px;border-bottom:1px solid var(--line)}#cmpBox .tbl td{display:grid;gap:2px;align-content:start;border:0;padding:0}#cmpBox .tbl td::before{content:attr(data-l);font-size:13px;font-weight:700;color:var(--mute)}#cmpBox .tbl td.acts{display:flex;align-items:end;justify-content:flex-end}#cmpBox .tbl td.acts::before{content:none}#cmpBox .tbl td[colspan]{display:block}#cmpBox .tbl td[colspan]::before{content:none}#cmpBox .tbl input[type=number]{max-width:none}
+.cmp{margin:20px 0 4px;padding:14px 16px;border-left:5px solid var(--navy);background:var(--bg);border-radius:0 10px 10px 0}
+.cmp h3{margin:0 0 8px;font-size:19px}
+.cmph{font-size:17px;margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.cmp p{margin:0 0 8px}
+.cmp details{margin-top:10px}
+.cmp summary{cursor:pointer;display:flex;align-items:center;gap:10px;min-height:48px;padding:10px 16px;border:2px solid var(--red);border-radius:8px;background:var(--panel);color:var(--head);font:700 18px/1.25 Barlow,sans-serif;list-style:none}
+.cmp summary::-webkit-details-marker{display:none}
+.cmp summary::before{content:"";flex:0 0 auto;border-style:solid;border-width:7px 0 7px 11px;border-color:transparent transparent transparent var(--red);transition:transform .15s}
+.cmp details[open] summary::before{transform:rotate(90deg)}
+.cmp details[open] summary{margin-bottom:10px}
+.cmp summary:hover{background:color-mix(in srgb,var(--red) 8%,var(--panel))}
+.cmp summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.lim{margin:12px 0 4px;padding:12px 16px;border:2px solid var(--red);border-radius:10px;background:color-mix(in srgb,var(--red) 6%,var(--panel))}
+.lim .lt{font:800 18px Montserrat,sans-serif;color:var(--head);margin:0 0 6px}
+.lim ul{margin:6px 0 8px;padding-left:1.2em}.lim li{margin-bottom:4px}
+.lim .cai{color:var(--redt)}
+.lim .hint{font-size:14px;margin:0}
+.cmph .cb.res{font-size:22px;padding:8px 20px;background:var(--red);color:#fff;border:0;box-shadow:0 2px 6px rgb(0 0 0 / .25)}
+.cmph b{font-size:21px;font-weight:800;color:var(--redt)}
+.cmp .steps small{color:var(--mute)}
+.cb{display:inline-block;padding:3px 10px;border-radius:999px;font:700 14px Barlow,sans-serif;color:#fff;border:1px solid rgb(255 255 255 / .35)}
+.cb.excepcional{background:#1b6b35}.cb.otimo{background:#13488a}.cb.bom{background:#0f2a4a}.cb.insuficiente{background:var(--yel);color:#111}.cb.mau{background:var(--red)}
+
+.decbox{border:2px dashed var(--navy);border-radius:12px;padding:14px 16px;margin:0 0 24px;background:var(--panel)}
+.decbox .q2{margin-top:0}
+.declist{margin:10px 0;padding-left:1.2em;font-size:15px}
+.declist li{margin-bottom:4px}
+.dc{margin:8px 0;padding:8px 12px;border-radius:0 8px 8px 0;font-size:15px}
+.dc.ok2{border-left:5px solid #1b6b35;background:color-mix(in srgb,#1b6b35 10%,var(--panel))}
+.dc.warn2,.declist li.warn2{border-left:5px solid var(--red);background:color-mix(in srgb,var(--red) 8%,var(--panel));list-style:none;margin-left:-1.2em;padding:6px 10px}
+#decConf2 .dc{margin:0 0 10px}
+.hd{border-bottom:5px solid var(--red)}
+.hd h1{font-size:clamp(20px,2.4vw,28px);line-height:1.15}
+.hd h1 .sysn{display:block;font-size:clamp(40px,5.4vw,62px);letter-spacing:.02em;margin-bottom:2px}
+.hd .sub2{margin:0 0 8px;font-family:Montserrat,sans-serif;font-weight:700;font-size:clamp(16px,1.6vw,19px);color:var(--blue)}
+.hd h1{display:flow-root}
+.sp-mark{float:right;display:block;width:clamp(120px,34vw,180px);height:auto;margin:4px 0 6px 12px}
+@media(min-width:820px){.sp-mark{width:clamp(220px,24vw,380px);margin:-6px 0 4px 24px}}
+:root[data-theme=dark] .sp-mark{filter:drop-shadow(0 0 5px rgb(255 255 255 / .45))}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .sp-mark{filter:drop-shadow(0 0 5px rgb(255 255 255 / .45))}}
+</style>
+</head>
+<body>
+<header class="hd">
+<div class="brand"><img src="img/emblema-cbmpr.png" alt="Emblema do Corpo de Bombeiros Militar do Paraná" width="150" height="150"></div>
+<div class="ttl">
+<p class="tag">CBMPR · Versão piloto em período de teste · <span id="ver"></span></p>
+<h1><img class="sp-mark" src="img/syspad-marca.png?v=3" alt="" width="800" height="200"><span class="sysn">SYSPAD</span> Sistema de Processos Administrativos Disciplinares</h1>
+<p class="sub2">Calculadora de dosimetria disciplinar</p>
+<p class="by">Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula</p>
+</div>
+</header>
+<nav class="tabs" id="tabs" hidden aria-label="Seções do SYSPAD">
+<button type="button" data-tab="vCalc" aria-current="page">Calculadora</button>
+<button type="button" data-tab="vHist">Histórico</button>
+<button type="button" data-tab="vPainel" data-role="admin" hidden>Painel</button>
+<button type="button" data-tab="vAdmin" data-role="admin" hidden>Administração</button>
+<button type="button" data-tab="vSobre">Sobre o piloto</button>
+<div class="ub" id="userBar" hidden><span id="ubTxt"></span><button type="button" id="bSair">Sair</button></div>
+</nav>
+
+<section class="view" id="vCarregando"><p class="loading">Carregando o SYSPAD…</p></section>
+
+<section class="view auth" id="vCfg" hidden>
+<div class="card"><h2>Configuração pendente</h2>
+<p>O SYSPAD ainda não foi ligado ao banco de dados. O administrador precisa preencher o arquivo <b>config.js</b> com o endereço e a chave pública do projeto no Supabase.</p></div>
+</section>
+
+<section class="view auth" id="vLogin" hidden>
+<div class="card">
+<h2>Entrar</h2>
+<form id="fLogin">
+<label>E-mail<input type="email" id="lEmail" autocomplete="username" required></label>
+<label>Senha<input type="password" id="lSenha" autocomplete="current-password" required></label>
+<button type="submit" class="pri">Entrar</button>
+<p class="msg" id="lMsg" role="alert"></p>
+</form>
+<p class="small">Ainda não tem acesso? <button type="button" class="linkbtn" id="bPedir">Pedir acesso</button> · <button type="button" class="linkbtn" id="bEsqueci">Esqueci a senha</button> · <a href="#demo" id="aDemo">Usar a demonstração sem login</a></p>
+</div>
+<div class="card" id="cNova" hidden>
+<h2>Criar nova senha</h2>
+<form id="fNova">
+<label>Nova senha (mínimo 8 caracteres)<input type="password" id="nSenha" autocomplete="new-password" minlength="8" required></label>
+<label>Repita a nova senha<input type="password" id="nSenha2" autocomplete="new-password" minlength="8" required></label>
+<button type="submit" class="pri">Salvar a nova senha</button>
+<p class="msg" id="nMsg" role="status"></p>
+</form>
+</div>
+<div class="card" id="cPedir" hidden>
+<h2>Pedir acesso</h2>
+<p>Preencha os dados. O administrador do SYSPAD libera o acesso e confirma a sua unidade. Se ele já cadastrou o seu e-mail, o acesso é liberado na hora.</p>
+<form id="fPedir">
+<label>Nome de guerra ou nome completo<input type="text" id="pNome" maxlength="120" required autocomplete="name"></label>
+<label>Posto ou graduação<input type="text" id="pPosto" maxlength="60" placeholder="Ex.: 1º Ten. QOBM" required></label>
+<label>Função<input type="text" id="pFuncao" maxlength="120" placeholder="Ex.: Chefe da SJD do 4º BBM"></label>
+<label>Unidade (se a sua não estiver na lista, deixe em branco: o administrador vincula depois)<select id="pUn"></select></label>
+<label>CPF<input type="text" id="pCpf" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="000.000.000-00" required></label>
+<label>E-mail<input type="email" id="pEmail" autocomplete="email" required></label>
+<label>Senha (mínimo 8 caracteres)<input type="password" id="pSenha" autocomplete="new-password" minlength="8" required></label>
+<label>Repita a senha<input type="password" id="pSenha2" autocomplete="new-password" minlength="8" required></label>
+<button type="submit" class="pri">Enviar pedido</button>
+<p class="msg" id="pMsg" role="status"></p>
+</form>
+</div>
+<p class="aviso">Ferramenta de apoio em período de teste. Não substitui a análise da prova nem a decisão motivada da autoridade competente.</p>
+</section>
+
+<section class="view auth" id="vPend" hidden>
+<div class="card"><h2>Acesso ainda não liberado</h2><p id="pendTxt"></p><button type="button" id="bSair2">Sair</button></div>
+</section>
+
+<section class="view" id="vCalc" hidden>
+<div class="notebar" id="draftBar" hidden></div>
+<main class="wrap" id="calculadora">
+<section id="ctl" aria-label="Dados do caso">
+<div class="decbox" id="decBox">
+<p class="q2">Atalho: já tem a decisão do FATD?</p>
+<p class="hint">Envie a decisão em Word (.docx) ou PDF. O SYSPAD lê o texto aqui no navegador (nada é enviado), marca os itens, o tamanho, as agravantes, as atenuantes e a preponderância, e confere a punição aplicada com a conta. A leitura é feita por regras, sem inteligência artificial: confira cada passo.</p>
+<label class="upl"><input type="file" id="decArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui e faça upload da Decisão do FATD pelo Comandante (Word ou PDF)</span></label>
+<p class="ok" id="decLido" role="status"></p>
+<div id="decRes" hidden><ul class="declist" id="decLista"></ul><div id="decConf"></div><button type="button" class="linkbtn" id="decLimpar">Desfazer e começar do zero</button></div>
+</div>
+
+<fieldset>
+<legend>1. Quais transgressões ele cometeu?</legend>
+<p class="hint">Marque uma ou mais. Procure pelo número ou por uma palavra do Anexo I do RDE. A classificação-base vem junto. <button type="button" class="linkbtn" data-open>De onde vem essa classificação?</button></p>
+<input type="search" id="q" placeholder="Ex.: 40, atraso, uniforme, superior" aria-label="Procurar transgressão">
+<div class="chips" id="fchips"></div>
+<div class="items" id="items" role="group" aria-label="Transgressões do Anexo I"></div>
+<div class="sel" id="selBox"></div>
+<div class="sim" id="simBox" hidden aria-live="polite"></div>
+<div id="linkBox" hidden>
+<p class="q2">Mais de uma falta: elas estão ligadas entre si?</p>
+<div class="list" role="radiogroup" aria-label="Ligação entre as faltas">
+<label class="opt"><input type="radio" name="link" id="lk-con" value="con"><span><strong>Sim, estão ligadas (conexão)</strong><small>Uma só punição, pela falta mais grave. Cada uma das outras sobe um degrau (art. 37, VII, e art. 20, II).</small><em id="pv-con"></em></span></label>
+<label class="opt"><input type="radio" name="link" id="lk-ind" value="ind"><span><strong>Não, são independentes</strong><small>Uma punição para cada falta (art. 37, VI).</small><em id="pv-ind"></em></span></label>
+</div>
+<div id="prinBox" hidden><label class="lab" for="prin">Falta principal (entre as mais graves)</label><select id="prin"></select></div>
+</div>
+</fieldset>
+<fieldset>
+<legend>2. Qual o tamanho de cada falta?</legend>
+<p class="hint">Já vem marcado pela classificação-base. Só mude se o caso concreto justificar, e explique o porquê. Se o fato afetar a honra pessoal, o pundonor militar ou o decoro da classe, a falta é sempre grave (art. 22).</p>
+<div id="sizes"></div>
+</fieldset>
+<fieldset>
+<legend>3. O que piora a falta?</legend>
+<p class="hint">Agravantes do art. 20. Marque só o que está provado nos autos. Cada uma sobe um degrau.</p>
+<div class="list" id="agr"></div>
+</fieldset>
+<fieldset>
+<legend>4. O que ajuda o militar?</legend>
+<p class="hint">Atenuantes do art. 19. Cada uma apaga uma agravante.</p>
+<div class="list" id="ate"></div>
+</fieldset>
+<fieldset>
+<legend>5. A conta ficou justa?</legend>
+<p class="hint">Na maioria dos casos, a resposta é a primeira. Cada opção mostra o resultado que daria neste caso (art. 37, III).</p>
+<div class="list" role="radiogroup" aria-label="O que pesa mais">
+<label class="opt"><input type="radio" name="mode" id="m-arit" value="arit"><span><strong>Sim, fica a conta</strong><small>Use quando nada se destaca. As atenuantes apagam as agravantes uma a uma.</small><em id="pv-arit"></em></span></label>
+<label class="opt"><input type="radio" name="mode" id="m-agr" value="agr"><span><strong>Não: o que piora pesa mais</strong><small>Use quando as agravantes são fortes demais para serem apagadas. Exemplo: militar com muitas punições anteriores, inclusive graves. Garante pelo menos 1 degrau.</small><em id="pv-agr"></em></span></label>
+<label class="opt"><input type="radio" name="mode" id="m-ate" value="ate"><span><strong>Não: o que ajuda pesa mais</strong><small>Use quando as atenuantes são fortes o bastante para manter o mínimo, mesmo sobrando agravante. Exemplo: falta cometida para evitar mal maior.</small><em id="pv-ate"></em></span></label>
+</div>
+<div id="motivBox" hidden><textarea id="motiv" placeholder="Explique por que esse lado pesa mais, com fatos dos autos. Este texto entra na decisão." aria-label="Motivo"></textarea></div>
+<div class="warn" id="w1"></div>
+</fieldset>
+
+<fieldset id="cmpBox">
+<legend>6. E o comportamento dele?</legend>
+<p class="hint">Opcional. Leia a ficha disciplinar do militar (PDF do SysCoger) ou informe à mão. A ficha é lida aqui, no seu navegador: nada é enviado. Com isso, a calculadora diz se ele permanece ou cai de comportamento e quando pode voltar ao anterior.</p>
+<label class="upl"><input type="file" id="cmpArq" accept="application/pdf,.pdf"><span>Envie aqui e faça upload da Ficha Disciplinar Individual do SysCoger (PDF)</span></label>
+<p class="ok" id="cmpLido" role="status"></p>
+<div class="g3">
+<label>Comportamento atual<select id="cmpAtual"><option value="">Não informar</option><option value="excepcional">Excepcional</option><option value="otimo">Ótimo</option><option value="bom">Bom</option><option value="insuficiente">Insuficiente</option><option value="mau">Mau</option></select></label>
+<label>Nele desde (opcional)<input type="date" id="cmpDesde"></label>
+<label>Data desta punição<input type="date" id="cmpData"></label>
+</div>
+<p class="hint">Contagem dos prazos (art. 63): repreensão, da publicação; detenção e prisão, do último dia de cumprimento. Punição relevada: use a data da publicação.</p>
+<p class="lab">Punições anteriores</p>
+<div class="scroll"><table class="tbl"><thead><tr><th>Data</th><th>Punição</th><th>Dias</th><th>Relevada</th><th>Cancelada</th><th></th></tr></thead><tbody id="cmpHist"></tbody></table></div>
+<div class="btns"><button type="button" id="cmpAdd">Adicionar punição</button><button type="button" id="cmpLimpar">Limpar comportamento</button></div>
+</fieldset>
+<div class="btns"><button type="button" id="bEx">Ver um exemplo</button><button type="button" id="bClr">Limpar</button></div>
+</section>
+
+<section id="res" aria-live="polite">
+<div class="panel">
+<div id="decConf2"></div><p class="itm" id="rItem"></p>
+<p class="lbl">Punição calculada</p>
+<p class="big" id="rBig"></p>
+<p class="unit" id="rUnit"></p>
+<p class="beh" id="rBeh"></p>
+<div class="multi" id="multi" hidden></div>
+<div class="cols">
+<div class="ladder" id="lad" aria-label="Escada de degraus"></div>
+<div><p class="lbl">Memória de cálculo</p><ol class="steps" id="steps"></ol></div>
+</div>
+
+<div class="cmp" id="cmpRes" hidden>
+<h3>Comportamento</h3>
+<p class="cmph" id="cmpHead"></p>
+<p class="hint" id="cmpPorque"></p>
+<p id="cmpVolta"></p>
+<div class="lim" id="cmpLim"></div>
+<details><summary>Caminho de melhoria e cancelamentos</summary>
+<p class="lbl">Melhoria, se não houver nova punição (art. 51, § 7º)</p><ol class="steps" id="cmpPassos"></ol>
+<p class="lbl">Cancelamento previsto (art. 59)</p><ul class="steps" id="cmpCanc"></ul>
+<p class="hint">Estimativa de apoio. Considera o tempo como efetivo serviço e nenhuma nova punição. A reclassificação vale a partir da publicação do despacho (art. 51, § 9º). O cancelamento a pedido também exige bons serviços, conceito favorável do comandante e que a falta não atente contra a honra pessoal, o pundonor militar ou o decoro da classe (art. 59). Por analogia à Portaria nº 072-Cmt Ex, de 27 fev. 2003, a punição cancelada faz o militar voltar ao comportamento que tinha na data dela, se for melhor que o atual, a partir do cancelamento e sem efeito retroativo.</p>
+</details>
+</div>
+<div class="out">
+<h3>Texto para a decisão</h3>
+<textarea id="txtF" readonly aria-label="Texto para a decisão"></textarea>
+<div class="btns"><button type="button" class="pri" id="cF">Copiar texto</button><span class="ok" id="okF"></span></div>
+<h3>Em palavras simples</h3>
+<textarea id="txtS" readonly aria-label="Explicação em palavras simples"></textarea>
+<div class="btns"><button type="button" id="cS">Copiar explicação</button><span class="ok" id="okS"></span></div>
+<div class="save" id="saveBox">
+<h3>Salvar no histórico</h3>
+<p class="hint">Salve só depois de decidir. O histórico não guarda nome, RG ou CPF: não escreva esses dados em nenhum campo.</p>
+<div class="g3">
+<label>Unidade<select id="sUn"></select></label>
+<label>Ano<input type="number" id="sAno" min="2000" max="2100" inputmode="numeric"></label>
+<label>Nº do FATD (opcional)<input type="text" id="sFatd" maxlength="40" placeholder="Ex.: 125/2026"></label>
+</div>
+<label>Observação (opcional)<textarea id="sObs" maxlength="2000" placeholder="Algo que ajude a entender o caso no futuro. Sem nomes."></textarea></label>
+<label class="ck"><input type="checkbox" id="sOk"> Confirmo que não escrevi nome, RG, CPF ou outro dado que identifique o militar.</label>
+<div class="btns"><button type="button" class="pri" id="bSalvar">Salvar no histórico</button><button type="button" id="bNovo">Começar novo caso</button></div>
+<p class="msg" id="sMsg" role="status"></p>
+</div>
+</div>
+</div>
+</section>
+</main>
+<section class="band alt" id="como-usar"><div class="in">
+<h2>Como usar</h2>
+<p class="lead">A calculadora entra no fim do FATD, quando a autoridade vai decidir a punição ou quer conferir a decisão. Há duas formas de preencher.</p>
+<div class="forms">
+<div class="forma"><p class="ft">Forma 1 · Enviar os documentos</p><p>No quadro do topo da calculadora, envie a <b>Decisão do FATD pelo Comandante</b> (Word ou PDF). O sistema lê o texto e preenche sozinho os passos 1 a 5: transgressões, ligação entre elas, tamanho, agravantes, atenuantes e preponderância. Também diz se a punição aplicada confere com a conta. No passo 6, envie a <b>Ficha Disciplinar Individual do SysCoger</b> (PDF): o sistema lê o comportamento atual e as punições anteriores.</p></div>
+<div class="forma"><p class="ft">Forma 2 · Preencher à mão</p><p>Marque cada item nos passos 1 a 5 da calculadora. No passo 6, escolha o comportamento atual e acrescente as punições anteriores da ficha.</p></div>
+</div>
+<p class="note" style="margin:0 0 20px">A leitura dos documentos é feita no seu navegador, por regras fixas, sem inteligência artificial, e nada é enviado para fora. Pode errar: confira sempre cada passo e corrija à mão o que for preciso.</p>
+<ol class="how">
+<li>Termine a instrução e leia o relatório do encarregado. Tenha à mão a Decisão do FATD (se já houver) e a Ficha Disciplinar Individual do SysCoger.</li>
+<li>Envie a decisão no quadro do topo, ou marque à mão as transgressões e diga se estão ligadas entre si (passo 1).</li>
+<li>Confira o tamanho de cada falta. Só mude se o caso pedir, e escreva o porquê (passo 2).</li>
+<li>Confira ou marque as agravantes e as atenuantes provadas nos autos. Cada uma tem uma explicação curta (passos 3 e 4).</li>
+<li>No passo 5, quase sempre fique com “Sim, fica a conta”, salvo se a decisão reconhecer a preponderância.</li>
+<li>No passo 6, envie a ficha ou preencha o comportamento à mão para ver se o militar permanece ou cai de comportamento.</li>
+<li>Copie o “Texto para a decisão” e cole no item de dosimetria da Decisão e na Nota de Punição.</li>
+</ol>
+</div></section>
+
+<section class="band" id="anexo"><div class="in">
+<h2>Anexo I classificado</h2>
+<p class="lead">As 113 transgressões do Anexo I do RDE com a classificação-base sugerida. Clique na bolinha da transgressão cometida e ela já entra na conta da calculadora. É referência para padronizar as decisões; o caso concreto pode justificar outra classificação, sempre com fundamentação (arts. 16, 21 e 22).</p>
+<div class="sizes">
+<div class="size"><span class="cl L">Leve</span><h3>Advertência a 10 dias de impedimento</h3><p>Condutas ligadas a valores pessoais e à apresentação, sem reflexo relevante no serviço. Cada degrau: 1 dia de impedimento.</p></div>
+<div class="size"><span class="cl M">Média</span><h3>Repreensão a 30 dias de detenção</h3><p>Responsabilidade funcional, justiça, civismo e serviço. Cada degrau: 3 dias de detenção.</p></div>
+<div class="size"><span class="cl G">Grave</span><h3>1 a 30 dias de prisão</h3><p>Afrontas diretas à hierarquia e à disciplina, e tudo que afete honra, pundonor ou decoro (art. 22). Cada degrau: 3 dias de prisão.</p></div>
+<div class="size"><span class="cl V">2 modalidades</span><h3>Itens 9 e 19 aparecem duas vezes</h3><p>Item 9: média quando afeta hierarquia, disciplina ou ética; grave quando afeta honra, pundonor ou decoro. Item 19: média quando culposo; grave quando intencional.</p></div>
+</div>
+<p><button type="button" class="infobtn" data-open>Entenda a classificação: por que cada item é leve, médio ou grave</button></p>
+<div class="tblbar"><input type="search" id="tq" placeholder="Procurar no Anexo I" aria-label="Procurar no Anexo I"><div class="chips" id="tchips"></div><span class="ok" id="tcount"></span></div>
+<p class="tsel" id="tsel"></p>
+<div class="scroll tl" id="tlist" role="radiogroup" aria-label="Transgressões do Anexo I"></div>
+<p class="note"><b>Não conte duas vezes.</b> O que já entra como agravante ou atenuante (reincidência, presença de público, bom comportamento) não deve ser usado também para mudar o tamanho da falta.</p>
+</div></section>
+
+<section class="band alt" id="conta"><div class="in">
+<h2>Como a conta funciona</h2>
+<p class="lead">É sempre a mesma régua, para qualquer militar. Qualquer pessoa pode refazer a conta e chegar ao mesmo número.</p>
+<div class="rules">
+<ol>
+<li><b>Comece no mínimo da faixa.</b> Esse ponto de partida é a pena-base: advertência (leve), repreensão (média) ou 1 dia de prisão (grave).</li>
+<li><b>Divida a faixa em 10 degraus iguais.</b> O art. 20 lista 10 agravantes. Na média e na grave, 30 dias ÷ 10 = 3 dias por degrau. Na leve, 10 dias ÷ 10 = 1 dia.</li>
+<li><b>Suba e desça.</b> Cada agravante sobe um degrau. Cada atenuante apaga uma agravante.</li>
+<li><b>Veja o que pesa mais.</b> Se um lado pesa claramente mais, a autoridade pode reconhecer isso (art. 37, III), explicando o motivo com fatos dos autos.</li>
+<li><b>Aplique uma só punição.</b> O resultado é uma punição única para a falta (art. 37, IV).</li>
+</ol>
+<div class="ex">
+<h3>Exemplo</h3>
+<p>Item 40 do Anexo I (portar-se de maneira inconveniente ou sem compostura): <b>média</b>. Agravantes: reincidência e falta cometida na frente do público (2). Atenuante: bom comportamento (1).</p>
+<p>Conta: 2 − 1 = 1 degrau. Partindo da repreensão, 1 degrau de 3 dias.</p>
+<p class="sum">Resultado: 3 dias de detenção disciplinar</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="perguntas"><div class="in">
+<h2>Perguntas frequentes</h2>
+<div class="faq">
+<div><h3>Por onde começo?</h3><p>Depois de terminada a instrução do FATD e lido o relatório do encarregado, escolha a forma: envie a Decisão do FATD e a Ficha Disciplinar para o sistema ler, ou comece pelo passo 1 e marque tudo à mão.</p></div>
+<div><h3>Preciso enviar documentos? Para onde?</h3><p>Não é obrigatório. Você pode enviar a Decisão do FATD (Word ou PDF) e a Ficha Disciplinar Individual do SysCoger (PDF) para o sistema ler e preencher os passos, ou marcar tudo à mão. A leitura acontece no seu navegador: os arquivos não saem do seu computador e não são guardados. Os autos seguem o trâmite normal do FATD (Portaria do Comando-Geral nº 235/2024 e e-Protocolo). Você copia o texto gerado para a Decisão e a Nota de Punição e, se quiser, salva o caso no histórico.</p></div>
+<div><h3>A inteligência artificial analisa o processo ou decide a punição?</h3><p>Não. A página não usa inteligência artificial e não analisa a prova. Se você enviar a decisão ou a ficha, ela só lê o texto por regras fixas para marcar os passos, e você confere. A conta é fixa e usa o que está marcado. Analisar a prova, classificar e decidir é da autoridade competente (art. 21, parágrafo único, do RDE).</p></div>
+<div><h3>De onde vem a classificação de cada item?</h3><p>De uma classificação técnica sugerida pelo autor, apoiada nos arts. 16 a 22 do RDE, no modelo de valores de Rosário (2024) e no cotejo com o Regulamento Disciplinar da Brigada Militar do Rio Grande do Sul, conferida com a matriz de Fritola (2011). É referência, não norma.</p></div>
+<div><h3>Posso mudar a classificação-base?</h3><p>Pode, quando o caso concreto justificar. A calculadora pede o motivo e o coloca no texto da decisão. Se o fato afetar honra, pundonor ou decoro, a falta é sempre grave (art. 22).</p></div>
+<div><h3>Por que os itens 9 e 19 aparecem duas vezes?</h3><p>Porque cada um tem duas modalidades. O item 9 é média quando a violação afeta hierarquia, disciplina ou ética, e grave quando afeta honra, pundonor ou decoro (art. 22). O item 19 é média quando culposo e grave quando intencional. Escolha a linha que corresponde ao caso.</p></div>
+<div><h3>E se houver mais de uma transgressão?</h3><p>Marque todas no passo 1. Se estiverem ligadas entre si, a punição é uma só, pela mais grave, e cada uma das outras sobe um degrau (art. 37, VII, e art. 20, II). Se forem independentes, a calculadora faz uma conta para cada falta (art. 37, VI).</p></div>
+<div><h3>O que conta como reincidência?</h3><p>Qualquer punição anterior válida, de qualquer tipo (art. 20, III). Não contam punições canceladas ou anuladas, nem processos em andamento.</p></div>
+<div><h3>Premeditação: escrever um documento conta?</h3><p>Só marque se houve planejamento além do próprio ato. Se a falta é justamente escrever o documento, a deliberação já faz parte do fato.</p></div>
+<div><h3>E o comportamento do militar?</h3><p>Use o passo 6: leia a ficha do SysCoger ou informe à mão. A calculadora aplica o art. 51 do RDE (advertência e impedimento não contam; repreensão vale meia detenção; detenção vale meia prisão; prisão acima de 20 dias leva ao mau), conta os prazos pelo art. 63 e prevê a melhoria e o cancelamento (art. 59). Nas dúvidas de cancelamento, usa por analogia a Portaria nº 072-Cmt Ex.</p></div>
+<div><h3>E licenciamento ou exclusão?</h3><p>Ficam fora da calculadora e exigem processo próprio (Lei Estadual nº 16.544/2010).</p></div>
+<div><h3>Onde fica salvo o caso?</h3><p>Enquanto você preenche, o rascunho fica guardado só neste aparelho. O caso vai para o histórico da unidade quando você clica em “Salvar no histórico”, sem nome, RG ou CPF.</p></div>
+</div>
+</div></section>
+
+
+</section>
+
+<section class="view" id="vHist" hidden><div class="pg">
+<h2>Histórico de casos</h2>
+<p class="lead" id="hLead"></p>
+<form class="filters" id="fHist">
+<label id="hUnWrap" hidden>Unidade<select id="hUn"></select></label>
+<label>Item do Anexo I<input type="text" id="hItem" inputmode="numeric" placeholder="Ex.: 26"></label>
+<label>Ano<input type="number" id="hAno" min="2000" max="2100"></label>
+<label>Nº do FATD<input type="text" id="hFatd" maxlength="40"></label>
+<div class="btns"><button type="submit" class="pri" id="hBuscar">Buscar</button><button type="button" id="hCsv">Exportar planilha</button></div>
+</form>
+<p class="ok" id="hCount" role="status"></p>
+<div class="scroll"><table class="tbl"><thead><tr><th>Data</th><th>Unidade</th><th>FATD</th><th>Itens</th><th>Ligação</th><th>Resultado</th><th></th></tr></thead><tbody id="hBody"></tbody></table></div>
+</div></section>
+
+<section class="view" id="vPainel" hidden><div class="pg">
+<h2>Painel do piloto</h2>
+<p class="lead">Números de todas as unidades participantes. Servem para acompanhar o teste e para medir se casos parecidos estão recebendo punições parecidas.</p>
+<div class="btns"><button type="button" id="pAtual">Atualizar</button><button type="button" id="pCsvCasos">Exportar casos</button><button type="button" id="pCsvAval">Exportar avaliações</button></div>
+<div class="tiles" id="pTiles"></div>
+<div class="pgrid">
+<div class="box"><h3>Casos por unidade</h3><div id="pPorUn"></div></div>
+<div class="box"><h3>Itens mais frequentes</h3><div id="pItens"></div></div>
+</div>
+<div class="pgrid">
+<div class="box"><h3>Tamanho usado nas faltas</h3><div id="pCls"></div></div>
+<div class="box"><h3>Ligação e fechamento da conta</h3><div id="pModo"></div></div>
+</div>
+<div class="box"><h3>Comportamento após a punição</h3><p class="hint">Só casos em que o comportamento foi informado.</p><div id="pCmp"></div></div>
+<div class="box"><h3>Faltas únicas: resultado por item</h3><p class="hint">Quanto menos resultados diferentes para o mesmo item, mais uniforme está a dosimetria. Lembre que as circunstâncias de cada caso mudam o resultado.</p><div id="pCons"></div></div>
+<div class="box"><h3>O que os usuários disseram</h3><div id="pAval"></div></div>
+</div></section>
+
+<section class="view" id="vAdmin" hidden><div class="pg">
+<h2>Administração</h2>
+<div class="box"><h3>Usuários</h3>
+<p class="hint">Para liberar um pedido, confira a unidade, escolha o papel e clique em Salvar. Para tirar o acesso de alguém, escolha “Bloqueado”.</p>
+<div class="scroll"><table class="tbl"><thead><tr><th>Pessoa</th><th>CPF</th><th>Unidade</th><th>Papel</th><th></th></tr></thead><tbody id="aUsers"></tbody></table></div>
+</div>
+<div class="box"><h3>Cadastrar comandante ou administrador</h3>
+<p class="hint">Cadastre o e-mail antes. Quando a pessoa pedir acesso com esse e-mail (e com o CPF, se você informar), ela entra liberada, sem esperar aprovação. A senha é criada pela própria pessoa.</p>
+<form id="fPre" class="inline">
+<input type="email" id="prEmail" maxlength="120" placeholder="E-mail" aria-label="E-mail" required>
+<input type="text" id="prCpf" inputmode="numeric" maxlength="14" placeholder="CPF (opcional)" aria-label="CPF (opcional)">
+<select id="prUn" aria-label="Unidade"></select>
+<select id="prPapel" aria-label="Papel"><option value="comandante">Comandante</option><option value="admin">Administrador</option></select>
+<button type="submit" class="pri">Cadastrar</button></form>
+<p class="msg" id="prMsg" role="status"></p>
+<div class="scroll"><table class="tbl"><thead><tr><th>E-mail</th><th>CPF</th><th>Unidade</th><th>Papel</th><th>Situação</th><th></th></tr></thead><tbody id="aPre"></tbody></table></div>
+</div>
+<div class="box"><h3>Unidades participantes</h3>
+<form id="fUn" class="inline"><input type="text" id="aUnNome" maxlength="80" placeholder="Ex.: 5º BBM" aria-label="Nome da unidade" required><button type="submit" class="pri">Adicionar unidade</button></form>
+<p class="msg" id="aUnMsg" role="status"></p>
+<ul class="unl" id="aUns"></ul>
+</div>
+<div class="box"><h3>Papéis</h3>
+<dl class="roles">
+<dt>Comandante</dt><dd>Usa a calculadora, salva casos da própria unidade e vê o histórico da própria unidade. Vê só o próprio cadastro.</dd>
+<dt>Administrador</dt><dd>Tudo do comandante, mais o histórico de todas as unidades, o painel do piloto, os cadastros (com CPF), liberar pessoas e cadastrar unidades.</dd>
+<dt>Bloqueado</dt><dd>Não acessa mais o SYSPAD. Os casos que salvou continuam no histórico.</dd>
+</dl></div>
+</div></section>
+
+<section class="view" id="vSobre" hidden><div class="pg sobre">
+<h2>Sobre o piloto</h2>
+<div class="box"><h3>O que é</h3>
+<p>O SYSPAD – Sistema de Processos Administrativos Disciplinares é uma proposta de ferramenta de apoio à decisão disciplinar no CBMPR. Nesta versão piloto, ele reúne a calculadora de dosimetria (RDE, R-4), a classificação-base das 113 transgressões do Anexo I e um histórico de casos para estudo e padronização.</p>
+<p>Não é sistema oficial do CBMPR. Não substitui a análise da prova nem a decisão motivada da autoridade competente (art. 21 do RDE), e não usa inteligência artificial: faz uma conta fixa com o que a autoridade marca.</p></div>
+<div class="box"><h3>Termo de uso do piloto</h3>
+<ul>
+<li>Use o SYSPAD só para casos reais de FATD da sua unidade ou para estudo.</li>
+<li>Não escreva nome, RG, CPF ou outro dado que identifique o militar julgado em nenhum campo. O histórico guarda apenas o caso: unidade, ano, nº do FATD (opcional), itens, tamanhos, circunstâncias, resultado e texto da dosimetria.</li>
+<li>A decisão continua sendo da autoridade competente, com a fundamentação dos autos.</li>
+<li>Seu cadastro (nome, posto, função, unidade, CPF e e-mail) serve só para controlar o acesso durante o teste. Só você e o administrador do SYSPAD veem o seu CPF.</li>
+<li>Os números do piloto, sem identificação de pessoas, podem ser usados em estudo técnico-científico sobre a ferramenta.</li>
+</ul></div>
+<div class="box"><h3>Proteção de dados</h3>
+<p>O tratamento segue a Lei Geral de Proteção de Dados (Lei nº 13.709/2018). Os dados ficam num banco com acesso por perfil: cada unidade vê os próprios casos; o Comando vê o conjunto. A senha é guardada de forma cifrada pelo provedor de autenticação e ninguém do SYSPAD tem acesso a ela.</p></div>
+<div class="box"><h3>Versão</h3>
+<p>SYSPAD <span id="ver2"></span> · Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula.</p></div>
+</div></section>
+<footer class="foot">
+<p class="alerta" role="note"><b>⚠ Atenção: ferramenta auxiliar.</b> O SYSPAD é uma ferramenta de apoio à Seção de Justiça e Disciplina (SJD) e ao Comando. Todo resultado, leitura de documento e aviso deve ser conferido pelo oficial responsável antes de qualquer uso. A ferramenta não substitui a leitura humana dos autos nem a decisão motivada da autoridade competente.</p>
+<p><b>SYSPAD – Sistema de Processos Administrativos Disciplinares.</b> Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula. Proposta de ferramenta de apoio em período de teste; não é sistema oficial do CBMPR e não substitui a decisão motivada da autoridade competente.</p>
+<p><b>Base legal:</b> RDE (Decreto Federal nº 4.346/2002), arts. 16 a 24, 37 e 51, e Anexo I; RISG/PMPR (Decreto Estadual nº 7.339/2010), arts. 483 e 485; Portaria do Comando-Geral do CBMPR nº 235/2024; Lei nº 13.709/2018 (LGPD).</p>
+</footer>
+<dialog id="dlg" aria-labelledby="dlgT">
+<div class="dh"><h2 id="dlgT">Entenda a classificação das transgressões do Anexo I do RDE</h2><button type="button" id="dlgX">Fechar</button></div>
+<div class="db">
+<h3>Por que existe esta classificação</h3>
+<p>O RDE prevê três tamanhos de falta: leve, média e grave. Mas não diz qual é o tamanho de cada uma das 113 transgressões do Anexo I. Isso fica a cargo da autoridade, caso a caso (art. 21). Na prática, a mesma falta recebe tamanhos diferentes em unidades diferentes, e a punição passa a depender de quem decide.</p>
+<p class="quote">A dosimetria não pode ficar na subjetividade. Ela precisa ser objetiva, conhecida de antemão e igual para todos.</p>
+<h3>Como foi feita</h3>
+<p>A classificação foi elaborada pelo <b>Major QOBM CBMPR Murilo Sinque de Paula</b>, a partir de revisão de trabalhos sobre o tema e de análise própria do Anexo I, item por item, após mais de 15 anos de atuação na Seção de Justiça e Disciplina (SJD).</p>
+<p>Cada item foi classificado pelo valor que a conduta ofende em primeiro lugar, seguindo o modelo de Rosário (2024). Também foi feito o cotejo com o Regulamento Disciplinar da Brigada Militar do Rio Grande do Sul, que já classifica cada transgressão de forma expressa, e com a matriz de Fritola (2011). A regra do art. 22 do RDE foi aplicada em todos os itens.</p>
+<div class="crit">
+<div><span class="cl G">Grave</span><p>Afronta direta à hierarquia e à disciplina; risco sério a pessoas, à segurança, ao patrimônio ou ao sigilo; ou o que atinge a honra pessoal, o pundonor militar ou o decoro da classe (art. 22).</p></div>
+<div><span class="cl M">Média</span><p>Responsabilidade funcional, justiça, civismo e serviço. A conduta tem reflexo real no serviço ou na imagem, sem afronta direta à hierarquia.</p></div>
+<div><span class="cl L">Leve</span><p>Valores pessoais, apresentação, cortesia e rotinas internas, sem reflexo relevante no serviço.</p></div>
+<div><span class="cl V">2 modalidades</span><p>Itens 9 e 19: o próprio texto reúne formas de gravidade diferente. Por isso cada um aparece duas vezes na lista, uma como média e outra como grave.</p></div>
+</div>
+<p><b>Resultado:</b> <span id="dlgCount"></span>.</p>
+<p>A régua da conta, que divide cada faixa em 10 degraus iguais, segue a proposta de Fritola (2011).</p>
+<h3>O que a classificação não faz</h3>
+<p>Ela é o ponto de partida, não uma regra fechada. O caso concreto pode justificar outra classificação, desde que a autoridade explique o motivo com fatos dos autos (arts. 16, 21 e 22). A calculadora pede esse motivo e o coloca no texto da decisão. Se o fato atingir a honra pessoal, o pundonor militar ou o decoro da classe, a falta é sempre grave (art. 22).</p>
+<h3>Item por item</h3>
+<div class="tblbar"><input type="search" id="dq" placeholder="Procurar por número ou palavra" aria-label="Procurar no Anexo I"><div class="chips" id="dchips"></div><span class="ok" id="dcount"></span></div>
+<div class="wl" id="wl"></div>
+<h3>Referências</h3>
+<ol class="refs">
+<li>BRASIL. Decreto nº 4.346, de 26 de agosto de 2002. Regulamento Disciplinar do Exército (R-4), arts. 16 a 24 e Anexo I.</li>
+<li>BRASIL. Controladoria-Geral da União. <i>Guia teórico e prático da dosimetria da sanção disciplinar</i>. Brasília: CGU, 2024.</li>
+<li>FRITOLA, Jorge Aparecido. <i>Ficha disciplinar individual informatizada, com sistema de dosimetria de aplicação de punições disciplinares e cálculos automáticos de classificação de comportamento</i>. Monografia (Especialização em Planejamento em Segurança Pública) – Polícia Militar do Paraná, em convênio com a Universidade Federal do Paraná. São José dos Pinhais, 2011.</li>
+<li>MAGATÃO, A. <i>Dosimetria das sanções disciplinares no âmbito dos militares estaduais do Paraná</i>. Trabalho de Conclusão de Curso. Curitiba: Faculdades Integradas Santa Cruz de Curitiba, 2016.</li>
+<li>PARANÁ. Corpo de Bombeiros Militar. Portaria do Comando-Geral nº 235, de 16 de maio de 2024 (normas do FATD).</li>
+<li>RIO GRANDE DO SUL. Decreto nº 43.245, de 19 de julho de 2004. Regulamento Disciplinar da Brigada Militar, Anexo I.</li>
+<li>ROSÁRIO, J. C. S. do. Parametrização da dosimetria afeta as sanções disciplinares aplicadas aos militares estaduais do Paraná. <i>RECIMA21 – Revista Científica Multidisciplinar</i>, v. 5, n. 2, e524852, 2024. DOI: 10.47820/recima21.v5i2.4852.</li>
+</ol>
+</div>
+</dialog>
+<dialog class="dl" id="dlgCaso" aria-labelledby="cT">
+<div class="dh"><h2 id="cT">Caso do histórico</h2><button type="button" id="cFechar">Fechar</button></div>
+<div class="db"><div id="cBody"></div>
+<div class="btns"><button type="button" class="pri" id="cCopiar">Copiar texto</button><button type="button" id="cAbrir">Abrir na calculadora</button></div></div>
+</dialog>
+<dialog class="dl" id="dlgAval" aria-labelledby="aT">
+<div class="dh"><h2 id="aT">Avaliação do piloto</h2><button type="button" id="aFechar">Fechar</button></div>
+<div class="db"><form id="fAval">
+<p>Três perguntas rápidas. As respostas ajudam a avaliar o SYSPAD.</p>
+<p><b>A calculadora ajudou a decidir a punição?</b></p>
+<div class="nota" role="radiogroup" aria-label="Nota de 1 a 5"><label><input type="radio" name="aNota" value="1">1</label><label><input type="radio" name="aNota" value="2">2</label><label><input type="radio" name="aNota" value="3">3</label><label><input type="radio" name="aNota" value="4">4</label><label><input type="radio" name="aNota" value="5">5</label></div>
+<div class="nota-leg"><span>Nada</span><span>Muito</span></div>
+<label>Quantos minutos levou, mais ou menos?<input type="number" id="aMin" min="0" max="600" inputmode="numeric"></label>
+<label>Comentário (opcional)<textarea id="aCom" maxlength="2000" placeholder="O que funcionou, o que confundiu, o que falta."></textarea></label>
+<div class="btns"><button type="submit" class="pri">Enviar</button><button type="button" id="aPular">Agora não</button></div>
+<p class="msg" id="aMsg" role="status"></p>
+</form></div>
+</dialog>
+<div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
+<script src="config.js" onerror="void 0"></script>
+<script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
+if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
+if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
+<script src="ent.js"></script>
+<script src="calc.js"></script>
+<script src="comportamento.js"></script>
+<script src="decisao.js"></script>
+<script src="syspad.js"></script>
+</body>
+</html>
+
+</body></html>
