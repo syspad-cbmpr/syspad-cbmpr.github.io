@@ -2,7 +2,7 @@
    Camada do piloto: login, histórico, casos semelhantes, painel e administração.
    Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
 (() => {
-const VERSAO = '0.2.0-piloto';
+const VERSAO = '0.2.1-piloto';
 const CFG = window.SYSPAD_CONFIG || {};
 const CALC = window.SYSPAD_CALC;
 const $ = id => document.getElementById(id);

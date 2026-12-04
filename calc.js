@@ -204,7 +204,8 @@ function render(){
  if(sel.length<2&&s.agr.some(a=>a[0]==='a2'))av.push('A agravante II (duas ou mais faltas juntas) está marcada, mas só há uma transgressão. Se houve outra falta ligada, marque o item dela no passo 1 (a agravante II entra sozinha); se não houve, desmarque a II.');
  /* bis in idem: agravante que já é elemento do próprio item (texto do Anexo I). Lista fechada e conservadora. */
  const BIS={a4:{16:'aconselhar ou concorrer com outra pessoa',103:'manifestação coletiva',105:'ato coletivo',113:'induzir ou concorrer com outra pessoa'},
-  a6:{45:'estar em serviço',52:'estar de sentinela, vigia ou plantão',53:'estar de sentinela, vigia ou plantão',75:'ser comandante da guarda ou responsável pela segurança',110:'estar em ato de serviço'},
+  a5:{14:'o uso da posição hierárquica sobre o subordinado'},
+  a6:{19:'trabalhar mal em serviço ou instrução',20:'o acidente no serviço ou na instrução',45:'estar em serviço ou em local sob administração militar',52:'estar de sentinela, vigia ou plantão',53:'estar de sentinela, vigia ou plantão',75:'ser comandante da guarda ou responsável pela segurança',110:'estar em ato de serviço'},
   a7:{64:'a presença do subordinado',92:'a presença do subordinado',104:'a presença dos subordinados'},
   a9:{79:'estar com a tropa'},
   a10:{57:'manifestar-se publicamente',68:'estar em via pública',69:'estar em rua ou logradouro público',85:'estar em público'}};
