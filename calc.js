@@ -37,6 +37,10 @@ const AL='abcdefghijklmnopqrstuvwxyz';
 let tamEsc=false,sel=[],clsOf={},ovm={},fItems='T',fTable='T',fDlg='T',prinPick=null,a2Auto=false;
 const LS=[];const fire=()=>LS.forEach(f=>{try{f();}catch(e){console.error(e);}});
 let EXTRA='';
+/* tipo da punição ("de detenção disciplinar"): vermelho e do tamanho dos dias; encolhe só se uma palavra não couber na caixa */
+document.head.insertAdjacentHTML('beforeend','<style id="sp-tipo">#rUnit.tipo{font-family:Montserrat,Barlow,sans-serif;font-weight:800;line-height:1.1;color:var(--redt);font-size:clamp(34px,5vw,60px);white-space:normal;overflow-wrap:normal;max-width:100%;margin:2px 0 6px}@supports (font-size:1cqi){#rUnit.tipo{font-size:clamp(28px,11.5cqi,64px)}}</style>');
+function fitTipo(){const el=$('rUnit');if(!el)return;el.style.fontSize='';if(!el.classList.contains('tipo')||!el.clientWidth)return;let fs=parseFloat(getComputedStyle(el).fontSize);while(el.scrollWidth>el.clientWidth+1&&fs>16){fs-=1;el.style.fontSize=fs+'px';}}
+window.addEventListener('resize',fitTipo);
 /* avisos de erro comum: cada módulo manda a sua lista (calc, cmp) e o quadro mostra todas, depois do passo 5 */
 const AV={};const avBox=document.createElement('div');avBox.id='avisos';$('w1').after(avBox);
 const avBox2=document.createElement('div');avBox2.id='avisos2';if($('decConf2'))$('decConf2').after(avBox2);
@@ -178,14 +182,14 @@ function render(){
  $('rItem').textContent=head;
  const multi=$('multi'),cols=document.querySelector('.cols');
  if(res.kind==='ind'){
-  $('rBig').textContent=`${res.groups.length} punições`;$('rUnit').textContent='uma para cada falta (art. 37, VI)';
+  $('rBig').textContent=`${res.groups.length} punições`;$('rUnit').textContent='uma para cada falta (art. 37, VI)';$('rUnit').classList.remove('tipo');
   multi.hidden=false;multi.innerHTML=res.groups.map(x=>`<div><span>Item ${BYID[x.key].n} · ${x.r.C.nome}</span><strong>${esc(x.r.big)}</strong><span class="ok">${x.r.deg===0&&x.r.cls!=='grave'?'pena-base':esc(x.r.unit)}</span></div>`).join('');
   cols.classList.add('noladder');
   const alert=res.groups.some(x=>behavior(x)[1]);
   $('rBeh').textContent=alert?'Há prisão acima de 20 dias: comportamento MAU automaticamente (art. 51, § 6º).':'Cada punição conta para o comportamento conforme o art. 51. Confira a ficha do militar.';$('rBeh').classList.toggle('alert',alert);
   $('barTxt').textContent=`${res.groups.length} punições separadas`;
  }else{
-  $('rBig').textContent=r.big;$('rUnit').textContent=r.unit;multi.hidden=true;cols.classList.remove('noladder');
+  $('rBig').textContent=r.big;$('rUnit').textContent=r.unit;$('rUnit').classList.toggle('tipo',/^de /.test(r.unit));multi.hidden=true;cols.classList.remove('noladder');
   const[bt,ba]=behavior(g);$('rBeh').textContent=bt;$('rBeh').classList.toggle('alert',ba);
   $('barTxt').textContent=r.short[0].toUpperCase()+r.short.slice(1);
   $('lad').innerHTML=Array.from({length:11},(_,k)=>10-k).map(i=>`<div class="rung${i<=r.deg?' on':''}${i===r.deg?' cur':''}"><span class="n">${i}</span><span class="r"></span><span class="v">${rungLabel(r.cls,i)}</span></div>`).join('');
@@ -234,6 +238,7 @@ function render(){
  $('txtF').value=formal(s,res)+EXTRA;$('txtS').value=simple(s,res);
  // aviso na seção do Anexo
  $('tsel').innerHTML=sel.length?`<b>Marcado na calculadora:</b> ${sel.length===1?'item':'itens'} ${itemsTxt(sel)}${sel.length>1?(res.kind==='con'?' (ligados)':' (independentes)'):''}. Resultado: ${esc(summary(res))}. <a href="#calculadora">Ver a conta completa</a>`:'Clique nas transgressões cometidas para marcá-las na calculadora. Pode marcar mais de uma.';
+ fitTipo();
  fire();
 }
 function pTxt(s,r){
