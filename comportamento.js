@@ -35,7 +35,12 @@ function distancia(de, ate) {
 /* ---------- leitura da ficha (texto) ---------- */
 function lerTexto(txt) {
   const t = txt.replace(/ /g, ' ');
-  const r = {atual: null, inclusao: null, registros: [], desde: null};
+  const r = {atual: null, inclusao: null, registros: [], desde: null, oficial: false, ficha: false};
+  // é ficha do SysCoger (mesmo sem comportamento, como a de oficial): campos rotulados do cabeçalho
+  r.ficha = /\bNome:/i.test(t) && /Data\s+de\s+inclus[ãa]o:|Comportamento\s+atual:|\bRG:/i.test(t) && /Ficha\s+(Disciplinar\s+)?Individual|SYSCOGER/i.test(t);
+  // Oficial: posto ou quadro de oficial no campo Nome (oficial não tem comportamento: art. 51 do RDE é só para praças)
+  const nome = /Nome:\s*([^\n]*\n?[^\n]*)/i.exec(t);
+  if (nome && /\b(ASP(IRANTE)?|(?:[12][ºo°]?\s*)?TEN(ENTE)?|CAP(ITAO|ITÃO)?|MAJ(OR)?|TEN\.?\s*CEL|CEL|CORONEL|QOBM|QOA|QOE|QOS|QOC)\b/i.test(nome[1]) && !/\b(SUB\s*TEN|SUBTEN\w*|SD|CB|SGT|SARGENTO|SOLDADO|CABO|QPBM|QPM)\b/i.test(nome[1])) r.oficial = true;
   const ca = /Comportamento\s+atual:([\s\S]{0,160})/i.exec(t);
   if (ca) { const m = /(Excepcional|[ÓO]timo|Bom|Insuficiente|Mau)\b/i.exec(ca[1]); if (m) r.atual = nivel(m[1]); }
   const di = /Data\s+de\s+inclus[ãa]o:([\s\S]{0,160})/i.exec(t);
@@ -43,26 +48,28 @@ function lerTexto(txt) {
   const fdi = t.search(/Ficha\s+Disciplinar\s+Individual/i);
   const fim = t.search(/\n\s*Elogios\b/i);
   const corpo = t.slice(fdi >= 0 ? fdi : 0, fim > fdi ? fim : undefined);
-  const partes = corpo.split(/Data:\s*(?=\d{2}\/\d{2}\/\d{4})/).slice(1);
+  const partes = corpo.split(/\bData\s*:\s*(?=\d{2}\/\d{2}\/\d{4})/).slice(1);
   for (const p of partes) {
     const data = deBR(p.slice(0, 10));
     const nc = /Novo\s+Comportamento:\s*(Excepcional|[ÓO]timo|Bom|Insuficiente|Mau)/i.exec(p);
-    const s = /S[ií]ntese:([\s\S]*?)(Publica[çc][ãa]o:|$)/i.exec(p);
-    const sint = s ? s[1].replace(/\s+/g, ' ').trim() : '';
+    const s = /S[ií]ntese\s*:([\s\S]*?)(Publica[çc][ãa]o\s*:|$)/i.exec(p);
+    // sem o rótulo "Síntese" (há fichas sem ele), lê o texto da entrada inteira, tirando data, comportamento e publicação
+    const sint = (s ? s[1] : p.slice(10).replace(/Novo\s+Comportamento:\s*\S+/i, '').replace(/Publica[çc][ãa]o\s*:[\s\S]*$/i, '')).replace(/\s+/g, ' ').trim();
     const N = norm(sint);
     // Ato de punição: decisão, FATD, "foi punido", "fica preso/detido/...", "punição cancelada".
     // Nota de reclassificação: texto que só cita a regra do art. 51 ou o ingresso em comportamento.
     // Uma nota de reclassificação nunca é punição, mesmo que cite "detenção" ou "prisão" ao transcrever a regra.
-    const ato = /\bfatd\b|\brepreendid[oa]|\badvertid[oa]|\bdetid[oa]|\bimpedid[oa]|\bpres[oa]s? disciplinarmente|transgressao disciplinar de natureza|\bfoi punid[oa]|\bpunid[oa] (em razao|por|com a pena de \d)|\bfica (pres|detid|impedid|repreendid|advertid)|\bpunir\b|nota de punicao|\bpunicao cancelada|cancelad[oa] a? ?(punicao|advertencia|repreensao|detencao|prisao|impedimento)|cancelamento d[ao]s? (registro|punicao)/.test(N);
+    const ato = /\bfatd\b|\brepreendid[oa]|\badvertid[oa]|\bdetid[oa]|\bimpedid[oa]|\bpres[oa]s? disciplinarmente|transgressao disciplinar de natureza|\bfoi punid[oa]|\bpunid[oa] (em razao|por|com a pena de \d)|\bfica (pres|detid|impedid|repreendid|advertid)|\bpunir\b|nota de punicao|\bpunicao cancelada|cancelad[oa] a? ?(punicao|advertencia|repreensao|detencao|prisao|impedimento)|cancelamento d[ao]s? (registro|punicao)/.test(N)
+      || /\b(decid\w*|resolv\w*|aplic(?:ar|o|ada|ou))\b[^.;]{0,60}\b(punicao|pena|sancao)\b[^.;]{0,60}\b(advertencia|repreensao|repreesao|detencao|prisao|impedimento)\b/.test(N);
     const reclassNota = !ato && /deve ser classificad[oa]|reclassifica|melhoria de comportamento|ao ser incorporad|incluid[oa] no estado efetivo|ingressou no comportamento|completou .{0,40}?anos de efetivo servico/.test(N);
     let tipo = null;
     if (reclassNota) tipo = null;
-    else if (/\bpres[oa]s?\s+disciplinarmente|prisao disciplinar|\bfica preso\b/.test(N)) tipo = 'pri';
-    else if (/\bdetid[oa]s?\b|detencao disciplinar/.test(N)) tipo = 'det';
-    else if (/\bimpedid[oa]s?\b|impedimento disciplinar/.test(N)) tipo = 'imp';
-    else if (/repreendid[oa]|\brepreensao\b/.test(N)) tipo = 'rep';
+    else if (/\bpres[oa]s?\s+disciplinarmente|prisao disciplinar|\bfica preso\b|\bdias? de prisao\b/.test(N)) tipo = 'pri';
+    else if (/\bdetid[oa]s?\b|detencao disciplinar|\bdias? de detencao\b/.test(N)) tipo = 'det';
+    else if (/\bimpedid[oa]s?\b|impedimento disciplinar|\bdias? de impedimento\b/.test(N)) tipo = 'imp';
+    else if (/repreendid[oa]|\brepreensao\b|\brepreesao\b/.test(N)) tipo = 'rep';
     else if (/advertencia|\badvertid[oa]/.test(N)) tipo = 'adv';
-    const dm = /por\s+(\d{1,2})\s*\(/i.exec(sint) || /(\d{1,2})\s*\([a-zà-ú\s]+\)\s*dias/i.exec(sint);
+    const dm = /por\s+(\d{1,2})\s*\(/i.exec(sint) || /(\d{1,2})\s*\([a-zà-ú\s]+\)\s*dias/i.exec(sint) || /\(\s*(\d{1,2})\s*\)\s*dias/i.exec(sint) || /\b(\d{1,2})\s+dias?\s+de\s+(?:pris|deten|imped)/i.exec(sint);
     const fatd = /(?:FATD|Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d{1,5}\/\d{4})/i.exec(sint);
     const cancelada = /\bcancelad[oa]\b|cancelamento d[ao]s? (registro|punicao)/.test(N);
     // Nota de cancelamento costuma citar só o nome da punição ("detenção", sem "disciplinar").
@@ -244,7 +251,27 @@ function retorno(c, ep, ctx) {
 /* ---------- interface ---------- */
 const CALC = window.SYSPAD_CALC;
 if (!CALC || !$('cmpBox')) { window.SYSPAD_CMP = {lerTexto, apos, melhoria, cancelamentos, limites, marco, retorno, semAPunicao}; return; }
-let hist = [], estadoUlt = null, anterior = null, fichaLida = false, linha = [];
+let hist = [], estadoUlt = null, anterior = null, fichaLida = false, linha = [], msgFicha = '', oficial = false;
+/* nº do FATD da decisão lida: a punição desse mesmo FATD, se já estiver na ficha, não é punição anterior */
+let fatdDec = null, decLida = false, tiradas = [];
+const numFatd = s => { const m = /(\d{1,5})\s*\/\s*(\d{4})/.exec(s || ''); return m ? `${Number(m[1])}/${m[2]}` : null; };
+function tiraProprio() {
+  if (!fichaLida || !fatdDec) return;
+  const ex = hist.filter(p => p.fatd && numFatd(p.fatd) === fatdDec);
+  if (ex.length) { hist = hist.filter(p => !ex.includes(p)); tiradas.push(...ex); }
+}
+function notaFicha() {
+  if (!fichaLida) return;
+  let n = msgFicha;
+  if (tiradas.length) n += ` A punição do próprio FATD nº ${fatdDec} já está na ficha e foi tirada da tabela: ela não conta como punição anterior.`;
+  else if (decLida && !fatdDec && hist.length) n += ' Atenção: a decisão não traz o número do FATD. Se a punição deste FATD já aparece na tabela abaixo, apague-a: ela não conta como punição anterior.';
+  $('cmpLido').textContent = n;
+}
+window.addEventListener('syspad-dec', e => {
+  const d = e.detail || {}; decLida = !!d.lida; const novo = numFatd(d.fatd);
+  if (novo !== fatdDec && tiradas.length) { hist.push(...tiradas); hist.sort((a, b) => (a.data || 0) - (b.data || 0)); tiradas = []; }
+  fatdDec = novo; tiraProprio(); notaFicha(); if (fichaLida) desenhaHist();
+});
 function linhaHist(p, i) {
   return `<tr><td data-l="Data"><input type="date" data-h="${i}" data-c="data" value="${p.data ? iso(p.data) : ''}" aria-label="Data"></td>
   <td data-l="Punição"><select data-h="${i}" data-c="tipo" aria-label="Tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}"${k === p.tipo ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
@@ -262,14 +289,19 @@ $('cmpArq').addEventListener('change', async e => {
   const m = $('cmpLido'); m.textContent = 'Lendo a ficha…';
   try {
     const r = await lerPDF(f);
-    if (!r.atual && !r.registros.length) throw new Error('formato');
-    if (r.atual) $('cmpAtual').value = r.atual;
+    if (!r.atual && !r.registros.length && !r.ficha) throw new Error('formato');
+    oficial = r.oficial && !r.atual; tiradas = [];
+    if (r.atual) $('cmpAtual').value = r.atual; else if (oficial) $('cmpAtual').value = '';
     $('cmpDesde').value = r.desde ? iso(r.desde) : '';
     anterior = r.anterior || null; fichaLida = true;
     linha = r.registros.filter(g => g.novo && g.data).map(g => ({data: g.data, nivel: g.novo})).sort((a, b) => a.data - b.data);
     hist = r.registros.filter(g => g.tipo).map(g => ({data: g.data, tipo: g.tipo, dias: g.dias, relevada: g.relevada, cancelada: g.cancelada, fatd: g.fatd}));
-    const n = hist.length;
-    m.textContent = `Ficha lida: comportamento atual ${r.atual ? NOME[r.atual].toUpperCase() : 'não encontrado'}${r.desde ? ' desde ' + br(r.desde) : ''}${anterior ? ` (antes, ${NOME[anterior.nivel].toUpperCase()})` : ''}; ${n} ${n === 1 ? 'punição encontrada' : 'punições encontradas'}. Confira a tabela abaixo antes de usar.`;
+    tiraProprio();
+    const n = hist.length + tiradas.length;
+    msgFicha = oficial
+      ? `Ficha lida: ficha de OFICIAL. Oficial não tem comportamento: a classificação do art. 51 do RDE vale só para praças, e por isso o quadro de comportamento não se aplica. ${n ? n + (n === 1 ? ' punição encontrada' : ' punições encontradas') + (n === 1 ? ' (serve' : ' (servem') + ' para conferir reincidência, agravante III)' : 'Nenhuma punição encontrada'}. Confira a tabela abaixo antes de usar.`
+      : `Ficha lida: comportamento atual ${r.atual ? NOME[r.atual].toUpperCase() : 'não encontrado'}${r.desde ? ' desde ' + br(r.desde) : ''}${anterior ? ` (antes, ${NOME[anterior.nivel].toUpperCase()})` : ''}; ${n} ${n === 1 ? 'punição encontrada' : 'punições encontradas'}. Confira a tabela abaixo antes de usar.`;
+    notaFicha();
     desenhaHist();
   } catch (er) {
     m.textContent = er && er.message === 'escaneado'
@@ -289,7 +321,7 @@ $('cmpHist').addEventListener('change', e => {
 });
 $('cmpHist').addEventListener('click', e => { const b = e.target.closest('[data-rmh]'); if (b) { hist.splice(+b.dataset.rmh, 1); desenhaHist(); } });
 ['cmpAtual', 'cmpDesde', 'cmpData'].forEach(id => $(id).addEventListener('change', calcular));
-$('cmpLimpar').addEventListener('click', () => { hist = []; anterior = null; fichaLida = false; linha = []; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
+$('cmpLimpar').addEventListener('click', () => { hist = []; anterior = null; fichaLida = false; oficial = false; tiradas = []; msgFicha = ''; linha = []; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
 $('cmpData').value = iso(hoje());
 
 function novasPunicoes(est, data) {

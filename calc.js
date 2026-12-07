@@ -129,7 +129,7 @@ function compute(s,mode){
  const plain=s.agr.filter(a=>a[0]!=='a2'),hasII=s.agr.some(a=>a[0]==='a2');
  if(sel.length>=2&&s.link==='con'){
   const P=principal(),others=sel.filter(id=>id!==P),k=others.length;
-  const na=plain.length+k,r=one(clsOf[P],na,s.ate.length,mode);
+  const na=plain.length+1,r=one(clsOf[P],na,s.ate.length,mode); // art. 20, II: uma agravante só, qualquer que seja o número de faltas conexas
   const codes=AGR.filter(a=>s.agr.includes(a)||a[0]==='a2').map(a=>a[0]==='a2'?`II, ${k===1?'uma transgressão conexa':nf(k)+' transgressões conexas'}`:a[1]);
   return {kind:'con',P,others,groups:[{key:P,r,codes}]};
  }
@@ -160,7 +160,7 @@ function render(){
  $('a2').disabled=lockII||indII;
  $('l-a2').classList.toggle('dis',indII);
  const s=st(),res=compute(s),g=res.groups[0],r=g.r,C=r.C;
- $('h-a2').textContent=indII?'Não se aplica: faltas independentes recebem uma punição cada (art. 37, VI).':lockII?`Marcada sozinha: ${res.others.length===1?'a outra falta sobe 1 degrau':'cada uma das outras '+res.others.length+' faltas sobe 1 degrau'} (art. 37, VII).`:AGR[1][3];
+ $('h-a2').textContent=indII?'Não se aplica: faltas independentes recebem uma punição cada (art. 37, VI).':lockII?`Marcada sozinha: ${res.others.length===1?'a outra falta':'as outras '+res.others.length+' faltas, juntas,'} sobe${res.others.length===1?'':'m'} 1 degrau, como uma agravante só (art. 37, VII, e art. 20, II).`:AGR[1][3];
  $('l-a1').classList.toggle('dis',$('t1').checked);$('a1').disabled=$('t1').checked;
  $('l-t1').classList.toggle('dis',$('a1').checked);$('t1').disabled=$('a1').checked;
  // principal
@@ -256,7 +256,7 @@ function formal(s,res){
  const g=res.groups[0],r=g.r,C=r.C,E=BYID[g.key];
  const agrT=r.na?`há ${r.na===1?'uma agravante':nf(r.na)+' agravantes'} (art. 20, ${join(g.codes)})`:'não há agravantes';
  const itT=E?` (item ${E.n} do Anexo I do RDE)`:'';
- const conT=res.kind==='con'?` Havendo conexão, ${res.others.length===1?`a transgressão do item ${BYID[res.others[0]].n} é considerada circunstância agravante`:`as transgressões dos itens ${itemsTxt(res.others)} são consideradas circunstâncias agravantes`} da principal (art. 37, VII, e art. 20, II, do RDE), à razão de um patamar por transgressão.`:'';
+ const conT=res.kind==='con'?` Havendo conexão, ${res.others.length===1?`a transgressão do item ${BYID[res.others[0]].n} é considerada circunstância agravante`:`as transgressões dos itens ${itemsTxt(res.others)} são consideradas circunstâncias agravantes`} da principal (art. 37, VII, e art. 20, II, do RDE), computando-se a agravante do inciso II uma única vez, qualquer que seja o número de transgressões conexas.`:'';
  return `Dosimetria. Classificada a transgressão${res.kind==='con'?' principal':''}${itT} como ${C.nome}${whyCls(g.key)}, a punição varia ${C.faixa} (art. 37, I, “${C.al}”, e art. 24, parágrafo único, do RDE). ${regua(C)}${conT} No caso, ${agrT} e ${ateT}, com saldo aritmético de ${sg(r.saldo)}.${pTxt(s,r)}${r.corte?' O saldo excede os dez patamares da faixa e fica limitado ao seu máximo (art. 24, parágrafo único, do RDE).':''} Resultado: ${r.full}${r.deg>0&&r.cls!=='grave'?', aplicada como punição única (art. 37, IV, do RDE)':''}.`;
 }
 function simple(s,res){
@@ -265,7 +265,7 @@ function simple(s,res){
   return `Ele cometeu ${sel.length} faltas sem ligação entre si. A lei manda dar uma punição para cada uma. Cada falta tem a sua régua: começa no mínimo do seu tamanho e cada coisa que piora sobe um degrau; cada coisa que ajuda apaga um degrau. Aqui houve ${s.agr.length} ${s.agr.length===1?'coisa que piora':'coisas que pioram'} e ${s.ate.length} ${s.ate.length===1?'que ajuda':'que ajudam'}. `+res.groups.map(x=>`Item ${BYID[x.key].n} (${x.r.C.nome}): ${x.r.full}.`).join(' ')+' A mesma régua vale para qualquer militar, e qualquer pessoa pode refazer esta conta.';
  }
  const g=res.groups[0],r=g.r,C=r.C,E=BYID[g.key];
- const conS=res.kind==='con'?`Ele cometeu ${sel.length} faltas ligadas entre si. A lei manda punir pela mais grave (item ${E.n}) e contar cada uma das outras como uma coisa que piora. `:'';
+ const conS=res.kind==='con'?`Ele cometeu ${sel.length} faltas ligadas entre si. A lei manda punir pela mais grave (item ${E.n}) e contar as outras, juntas, como uma coisa que piora (uma vez só). `:'';
  return `${conS}A falta${E&&res.kind!=='con'?' (item '+E.n+' do Anexo I)':res.kind==='con'?' principal':''} foi considerada ${C.nome}. Para esse tamanho de falta, a régua começa em ${C.base} e vai até ${C.max} dias de ${C.unit}. A lei lista 10 coisas que pioram uma falta; dividindo ${C.max} por 10, cada coisa que piora vale um degrau de ${C.step} ${C.step===1?'dia':'dias'}. Cada coisa que ajuda apaga um degrau. Aqui houve ${r.na} ${r.na===1?'coisa que piora':'coisas que pioram'} e ${r.nt} ${r.nt===1?'que ajuda':'que ajudam'}: ${r.na} − ${r.nt} = ${sg(r.saldo)}.${pr(r)} Resultado: ${r.full}. A mesma régua vale para qualquer militar, e qualquer pessoa pode refazer esta conta.`;
 }
 function restaurar(d){
