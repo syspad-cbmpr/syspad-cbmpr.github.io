@@ -450,10 +450,11 @@ body:not(.na-calc) .bar{display:none!important}
 <section id="ctl" aria-label="Dados do caso">
 <div class="decbox" id="decBox">
 <p class="q2">Atalho: já tem a decisão do FATD?</p>
-<p class="hint">Envie a decisão em Word (.docx) ou PDF. O SYSPAD lê o texto aqui no navegador (nada é enviado), marca os itens, o tamanho, as agravantes, as atenuantes e a preponderância, e confere a punição aplicada com a conta. A leitura é feita por regras, sem inteligência artificial: confira cada passo.</p>
+<p class="hint">Envie a decisão em Word (.docx) ou PDF. O SYSPAD lê o texto aqui no navegador (nada é enviado), marca os itens, o tamanho, as agravantes, as atenuantes e a preponderância, e confere a punição aplicada com a conta. Se houver, envie também a Nota de Punição. A leitura é feita por regras, sem inteligência artificial: confira cada passo.</p>
 <label class="upl"><input type="file" id="decArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui e faça upload da Decisão do FATD pelo Comandante (Word ou PDF)</span></label>
 <p class="ok" id="decLido" role="status"></p>
-<label class="upl"><input type="file" id="notaArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui a Nota de Punição (Word ou PDF), quando a pena não estiver na decisão do comandante</span></label>
+<label class="upl"><input type="file" id="notaArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui e faça upload da Nota de Punição do Comandante, se já houver (Word ou PDF)</span></label>
+<p class="hint">Opcional. A Nota de Punição supre a sanção disciplinar quando ela não constar da decisão e serve para conferir se a dosimetria aplicada coincide com a calculada pelo SYSPAD.</p>
 <p class="ok" id="notaLido" role="status"></p>
 <div id="decRes" hidden><ul class="declist" id="decLista"></ul><div id="decConf"></div><button type="button" class="linkbtn" id="decLimpar">Desfazer e começar do zero</button></div>
 </div>
