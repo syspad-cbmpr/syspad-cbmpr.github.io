@@ -84,9 +84,10 @@
     const et = [];
     const push = (o) => { et.push(o); return o; };
 
+    const cg = !!ent.cg; /* punição aplicada pelo Comandante-Geral: só cabe reconsideração */
     const pr = somaUteis(ci, 5, opt);
     push({ k: 'pr', t: 'Pedido de reconsideração de ato', quem: 'à autoridade que aplicou a punição (uma vez só)', base: 'art. 53, § 2º, do RDE',
-      de: ci, deTxt: 'ciência oficial da Nota de Punição', n: 5, fim: pr.fim, pulados: pr.pulados, real: ent.prProt, realTxt: 'protocolado em' });
+      de: ci, deTxt: 'ciente do militar na Nota de Punição', n: 5, fim: pr.fim, pulados: pr.pulados, real: ent.prProt, realTxt: 'protocolado em' });
     if (ent.prProt && ent.prProt > pr.fim) et[et.length - 1].fora = true;
 
     /* decisão do pedido: 10 dias úteis do dia seguinte ao protocolo */
@@ -96,9 +97,11 @@
       de: baseDec, deTxt: ent.prProt ? 'protocolo do pedido' : 'último dia do pedido (estimativa)', n: 10, fim: dp.fim, pulados: dp.pulados,
       real: ent.dpCi, realTxt: 'ciência da decisão em', estim: !ent.prProt });
 
-    let baseRec = ent.dpCi || dp.fim, est = !ent.dpCi;
+    if (cg) return { etapas: et, opt, fimCadeia: 'cg' };
+    let baseRec = ent.dpCi || dp.fim, est = !ent.dpCi, fimCadeia = '';
     const recs = ent.recursos && ent.recursos.length ? ent.recursos : [{}];
     recs.forEach((r, i) => {
+      if (fimCadeia) return;
       const nome = (i + 1) + 'º recurso disciplinar';
       const ap = somaUteis(baseRec, 5, opt);
       push({ k: 'r' + i, t: nome, quem: i ? 'à autoridade seguinte no canal de comando' : 'à autoridade imediatamente superior à que aplicou a punição',
@@ -115,9 +118,10 @@
       push({ k: 'd' + i, t: 'Decisão do ' + nome, quem: 'pela autoridade recursal; decisão publicada em boletim', base: 'art. 54, §§ 6º e 7º, do RDE',
         de: bD, deTxt: r.receb ? 'recebimento do recurso' : 'último dia do encaminhamento (estimativa)', n: 10, fim: de.fim, pulados: de.pulados,
         real: r.ci, realTxt: 'ciência da decisão em', estim: !r.receb });
+      if (r.cg) { et[et.length - 1].t += ' (Comandante-Geral, última instância)'; fimCadeia = 'cgRec'; }
       baseRec = r.ci || de.fim; est = !r.ci;
     });
-    return { etapas: et, opt };
+    return { etapas: et, opt, fimCadeia };
   }
 
   /* ---------- tela ---------- */
@@ -127,8 +131,8 @@
   function lerTela() {
     const ex = lerExtras($('przExtra').value);
     const recursos = [];
-    for (let i = 0; i < nRec; i++) recursos.push({ prot: val('przR' + i + 'p'), receb: val('przR' + i + 'r'), ci: val('przR' + i + 'c') });
-    return { ciencia: val('przCi'), prProt: val('przPrP'), dpCi: val('przDpC'), recursos, facult: $('przFac').checked, extras: ex.m, ruins: ex.ruins };
+    for (let i = 0; i < nRec; i++) recursos.push({ prot: val('przR' + i + 'p'), receb: val('przR' + i + 'r'), ci: val('przR' + i + 'c'), cg: !!($('przR' + i + 'g') || {}).checked });
+    return { cg: $('przCg').checked, ciencia: val('przCi'), prProt: val('przPrP'), dpCi: val('przDpC'), recursos, facult: $('przFac').checked, extras: ex.m, ruins: ex.ruins };
   }
 
   function campoRec(i) {
@@ -136,17 +140,19 @@
     return '<fieldset class="przR" data-i="' + i + '"><legend>' + n + ' disciplinar (se houver)</legend><div class="g3">' +
       '<label>Protocolo do ' + n + '<input type="date" id="przR' + i + 'p"></label>' +
       '<label>Recebido pela autoridade recursal<input type="date" id="przR' + i + 'r"></label>' +
-      '<label>Ciência da decisão do ' + n + '<input type="date" id="przR' + i + 'c"></label></div></fieldset>';
+      '<label>Ciência da decisão do ' + n + '<input type="date" id="przR' + i + 'c"></label></div>' +
+      '<label class="ck"><input type="checkbox" id="przR' + i + 'g"> Este recurso é dirigido ao Comandante-Geral (última instância)</label></fieldset>';
   }
 
   function texto(r) {
     const e = r.etapas;
     const pr = e[0];
     const l = ['Prazos recursais (RDE, arts. 53 e 54; Portaria do Comando-Geral nº 235/2024, arts. 20 e 23):',
-      '- Pedido de reconsideração de ato: até ' + brS(pr.fim) + ', 5 (cinco) dias úteis contados do dia seguinte à ciência oficial em ' + br(pr.de) + ' (art. 53, § 2º, do RDE).'];
+      '- Pedido de reconsideração de ato: até ' + brS(pr.fim) + ', 5 (cinco) dias úteis contados do dia seguinte ao ciente do militar em ' + br(pr.de) + ' (art. 53, § 2º, do RDE).'];
     e.slice(1).forEach(x => {
       if (x.k === 'dp' || x.k[0] === 'r' || x.k[0] === 'd') l.push('- ' + x.t + ': até ' + brS(x.fim) + (x.estim ? ' (estimativa, se as etapas anteriores usarem o prazo todo)' : '') + ' (' + x.base + ').');
     });
+    if (r.fimCadeia) l.push('- Da decisão do Comandante-Geral não cabe recurso: ' + (r.fimCadeia === 'cg' ? 'resta apenas o pedido de reconsideração de ato.' : 'é a última instância recursal.'));
     l.push('A reconsideração de ato e os recursos têm efeito suspensivo (art. 20 da Port. CG 235/2024); a Nota de Cumprimento de Punição só é publicada depois de exauridos os recursos (art. 21, § 3º).');
     return l.join('\n');
   }
@@ -155,6 +161,7 @@
     const ent = lerTela(), out = $('przOut');
     $('przAviso').textContent = ent.ruins.length ? 'Não entendi estas datas: ' + ent.ruins.join(', ') + '. Use dd/mm/aaaa.' : '';
     try { localStorage.setItem(LS, JSON.stringify({ extra: $('przExtra').value, fac: $('przFac').checked })); } catch (e) { /* sem armazenamento */ }
+    $('przRecWrap').hidden = ent.cg;
     const r = calcular(ent);
     if (!r) { out.innerHTML = '<p class="hint">Informe a data da ciência oficial da Nota de Punição para ver os prazos.</p>'; $('przTxt').value = ''; return; }
     const linhas = r.etapas.map(x => {
@@ -170,9 +177,11 @@
     const semPedido = ent.prProt ? '' :
       '<p class="przFim">Sem pedido de reconsideração até <b>' + brS(pr.fim) + '</b>, a punição fica definitiva a partir de <b>' + brS(add(pr.fim, 1)) +
       '</b>, e a Nota de Cumprimento de Punição pode ser publicada (Port. CG 235/2024, art. 21, § 3º).</p>';
-    out.innerHTML = semPedido +
+    const fimTxt = r.fimCadeia === 'cg' ? '<p class="przFim">Punição aplicada pelo Comandante-Geral: cabe só o pedido de reconsideração de ato; da decisão dele não cabe recurso.</p>'
+      : r.fimCadeia ? '<p class="przFim">O Comandante-Geral é a última instância recursal: da decisão dele não cabe recurso. Exauridos os recursos, publica-se a Nota de Cumprimento de Punição (Port. CG 235/2024, art. 21, § 3º).</p>' : '';
+    out.innerHTML = semPedido + fimTxt +
       '<div class="przT"><table><thead><tr><th scope="col">Etapa</th><th scope="col">Como conta</th><th scope="col">Último dia</th><th scope="col">Base</th></tr></thead><tbody>' + linhas + '</tbody></table></div>' +
-      '<p class="hint">Linhas em itálico são estimativas: supõem que cada etapa anterior usou o prazo inteiro. Informe as datas reais acima para trocar a estimativa pelo prazo certo. Se a decisão de uma etapa já for definitiva (por exemplo, a do Comandante-Geral), não informe recurso seguinte.</p>';
+      '<p class="hint">Linhas em itálico são estimativas: supõem que cada etapa anterior usou o prazo inteiro. Informe as datas reais acima para trocar a estimativa pelo prazo certo. Os recursos sobem pelo canal de comando até o Comandante-Geral, última instância: marque no recurso dirigido a ele.</p>';
     $('przTxt').value = texto(r);
   }
 
@@ -192,7 +201,7 @@
     });
     $('przLimpa').addEventListener('click', () => {
       ['przCi', 'przPrP', 'przDpC'].forEach(id => { $(id).value = ''; });
-      $('przRecs').innerHTML = campoRec(0); nRec = 1; render();
+      $('przCg').checked = false; $('przRecs').innerHTML = campoRec(0); nRec = 1; render();
     });
     render();
   }

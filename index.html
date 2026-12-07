@@ -576,14 +576,16 @@ body:not(.na-calc) .bar{display:none!important}
 </div>
 <div class="cmp prz" id="przBox" aria-live="off">
 <h3>Prazos recursais</h3>
-<p class="hint">Do pedido de reconsideração de ato aos recursos disciplinares (RDE, arts. 53 e 54). Prazos em dias úteis, de segunda a sexta, sem os feriados (Portaria do Comando-Geral nº 235/2024, art. 23, parágrafo único), contados a partir do dia seguinte. Os recursos têm efeito suspensivo (art. 20).</p>
+<p class="hint">Do pedido de reconsideração de ato aos recursos disciplinares (RDE, arts. 53 e 54). Prazos em dias úteis, de segunda a sexta, sem os feriados (Portaria do Comando-Geral nº 235/2024, art. 23, parágrafo único), contados a partir do dia seguinte ao ciente do militar. Os recursos têm efeito suspensivo (art. 20) e sobem até o Comandante-Geral, última instância.</p>
 <div class="g3">
-<label>Ciência oficial da Nota de Punição publicada<input type="date" id="przCi"></label>
+<label>Ciente do militar na Nota de Punição<input type="date" id="przCi"></label>
 <label>Protocolo do pedido de reconsideração (se houver)<input type="date" id="przPrP"></label>
 <label>Ciência da decisão do pedido (se houver)<input type="date" id="przDpC"></label>
 </div>
-<div id="przRecs"></div>
-<div class="btns"><button type="button" id="przMais">Mais um recurso</button><button type="button" id="przMenos">Tirar o último recurso</button><button type="button" id="przLimpa">Limpar datas</button></div>
+<label class="ck"><input type="checkbox" id="przCg"> Punição aplicada pelo Comandante-Geral (só cabe pedido de reconsideração)</label>
+<div id="przRecWrap"><div id="przRecs"></div>
+<div class="btns"><button type="button" id="przMais">Mais um recurso</button><button type="button" id="przMenos">Tirar o último recurso</button></div></div>
+<div class="btns"><button type="button" id="przLimpa">Limpar datas</button></div>
 <details><summary>Feriados locais e pontos facultativos</summary>
 <p class="hint">Já ficam de fora os fins de semana e os feriados nacionais (inclusive a Sexta-feira da Paixão e o 20 de novembro). O Paraná não tem feriado estadual fixo.</p>
 <label class="ck"><input type="checkbox" id="przFac"> Não contar os pontos facultativos usuais do Estado (Carnaval, Corpus Christi, 28 de outubro e 19 de dezembro)</label>
