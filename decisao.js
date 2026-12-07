@@ -413,10 +413,15 @@ function analisar(texto, ent, ehNota) {
       for (; j < linhas.length && j <= i + 10; j++) {
         const nl = norm(linhas[j]).trim(), corpoL = nl.replace(/^(?:\d{1,2}|[ivx]{1,4}|[a-e])\s*[-–—).]\s*/, '');
         /* inciso da lista cujo texto é do tipo do título vale mesmo quando a linha seguinte (outra frase) veio colada nele */
+        /* o título repetido na linha seguinte ("Circunstâncias agravantes:" / "De acordo com o artigo 20 ..., são circunstâncias
+           agravantes: a reincidência ...") continua a mesma lista */
+        const outro = ehA ? /atenuante/ : /agravante/, mesmo = ehA ? /agravantes?\b[^.;]{0,60}:/ : /atenuantes?\b[^.;]{0,60}:/;
+        if (mesmo.test(nl) && !outro.test(nl)) { const dp = nl.slice(nl.search(mesmo)).replace(/^[^:]*:/, ''); if (RX.some(([, rx]) => rx.test(dp))) achou++; jun.push(linhas[j]); continue; }
         if (/agravante|atenuante/.test(nl) && !(/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]/.test(nl) && RX.some(([, rx]) => rx.test(corpoL.slice(0, 80))))) break;
         /* subtítulo ("e. Atenuantes:") seguido de uma ou duas frases de introdução ("Em conformidade com o Art. 19 do RDE,
            considerando ...") antes dos incisos: a introdução não entra na lista nem a encerra */
-        if (sub && !achou && jun.length === 1 && intro < 2 && !/^(?:[ivx]{1,4}|\d{1,2}|[a-z])\s*[-–—).]/.test(nl)
+        /* frase que já traz o texto de uma circunstância ("a reincidência de transgressão, ... uma III - advertência") não é introdução */
+        if (sub && !achou && jun.length === 1 && intro < 2 && !/^(?:[ivx]{1,4}|\d{1,2}|[a-z])\s*[-–—).]/.test(nl) && !RX.some(([, rx]) => rx.test(nl))
           && !/\b(?:fica|decido|aplico|classific|puno|nao ha|nao houve|nenhuma|inexist)/.test(nl)
           && linhas.slice(j + 1, j + 3 - intro).some(l => /^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]/.test(norm(l).trim()))) { intro++; continue; }
         /* número do inciso que não corresponde ao texto ("V - ter praticado a transgressão: a) durante..." é o VI, a): vale o texto */
@@ -430,7 +435,14 @@ function analisar(texto, ent, ehNota) {
           if ((ids.length && !ids.some(id => certo.test(id))) || (ehA && k !== 6 && /praticado a transgressao/.test(corpoL)))
             r.avisos.push(`A lista de ${ehA ? 'agravantes' : 'atenuantes'} numera como inciso ${nr[1].toUpperCase()} um texto de outro inciso ("${linhas[j].trim().slice(0, 60)}"). Segui o texto. Confira no passo 3.`);
         }
-        if (RX.some(([, rx]) => rx.test(corpoL.slice(0, 80)))) { achou++; jun.push(linhas[j]); continue; }
+        if (RX.some(([, rx]) => rx.test(corpoL.slice(0, 80)))) {
+          /* frase seguinte colada no inciso sem ponto ("... de outrem O acusado não possui agravantes"): ganha o ponto que faltou */
+          let lj = linhas[j]; const io = lj.search(ehA ? /atenuante/i : /agravante/i);
+          if (io > 0) { const k = lj.slice(0, io).search(/\s[A-ZÀ-Ý][^\s]*(?:\s+[a-zà-ÿ][^\s]*)*\s*$/); if (k > 0 && !/[.;]\s*$/.test(lj.slice(0, k))) lj = lj.slice(0, k) + '.' + lj.slice(k); }
+          achou++; jun.push(lj); continue;
+        }
+        /* número de inciso deslocado pelo OCR para o fim do texto legal ("... tenha sido uma" / "III - advertência;"): pedaço curto, segue a lista */
+        if ((achou || RX.some(([, rx]) => rx.test(norm(jun[jun.length - 1])))) && /^[ivx]{1,4}\s*[-–—).]\s*[^:]{1,25}[;.]?$/.test(nl)) { jun.push(linhas[j]); continue; }
         if (/\b(?:fica|decido|aplic|classific|puni)/.test(nl)) break;
         if (/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]\s*[^:]{3,60}:/.test(nl) || /^[a-e]\s*\)/.test(nl)) { jun.push(linhas[j]); if (RX.some(([, rx]) => rx.test(nl))) achou++; continue; }
         break;
