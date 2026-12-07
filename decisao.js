@@ -6,7 +6,7 @@
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROM = {I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10};
 const NEG = /(afast|nao\s+(?:se\s+)?(?:sao|e|foi|foram|ficou|ficaram|restou|restaram|reconhec|configur|caracteriz|identific|prov|incide|ha\b|houve|se aplica|correspond)|absolv|improced|insubsist|arquiv|exclu[ií]|descaracteriz|rejeit)/;
-const POS = /(reconhecendo|conden[oa]\w*|incorr|cometeu|cometid[oa]|praticou|praticad[oa]|incidi(?:u|ndo|r)\b|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
+const POS = /(reconhecendo|amold\w*|subsum\w*|conden[oa]\w*|incorr|cometeu|cometid[oa]|praticou|praticad[oa]|incidi(?:u|ndo|r)\b|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
 
 /* ---------- pdf.js: cópia local (vendor/), com o CDN como reserva ---------- */
 async function carregaPdfjs() {
@@ -116,7 +116,7 @@ const NUM = String.raw`0*\d{1,3}(?!\d|\s*\/\s*\d)`;
 const LISTA = String.raw`(?:n[ºo°]s?\.?\s*)?${NUM}(?:\s*(?:,\s*e|,|e)\s*${NUM})*`;
 const RX_ITENS = new RegExp(String.raw`(\bite(?:m|ns)|\bn[uú]meros?|\bn[ºo°]s\.?)(?:\s*[,:]\s*|\s+)(${LISTA})`, 'gi');
 /* descrição entre parênteses depois do número do item vira espaço (mesmo tamanho, para não mudar as posições) */
-const semDescricao = c => c.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“](?:[^()]|\([^()]{0,80}\)){2,700}\))(?=(\s*)(\d)?)/g, (m, a, b, sp, dig) => a + (dig ? ',' + ' '.repeat(b.length - 1) : ' '.repeat(b.length)));
+const semDescricao = c => c.replace(/(\b\d{1,3})(\s*\(\s*[A-Za-zÀ-ÿ"“](?:[^()]|\([^()]{0,80}\)){2,700}\))(?=(\s*)(\d)?)/g, (m, a, b, sp, dig) => a + (dig ? ',' + ' '.repeat(b.length - 1) : ' '.repeat(b.length)));
 function citacoesItens(cl) {
   const out = []; const n = norm(cl);
   /* "itens 7 (Retardar ...), 9 (Deixar de ...) e 40 (...)": a descrição entre parênteses depois do número vira espaço
@@ -171,8 +171,8 @@ function penas(base, exigeCtx) {
       || /(advertencia|repreensao|impedimento disciplinar|deten[cs]ao disciplinar)\s+(?:a|ate a?)\s*$/.test(antes)) continue;
     /* busca na nota inteira: só a pena que está sendo aplicada, nunca punição anterior citada */
     const frase = antes.slice(-140).split(/[.;]\s/).pop();
-    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic|\bassentamentos\b|folha de alteracoes|ficha disciplinar|\bconsta(?:m|va)?\b[^.;]{0,40}\b(?:pena|punic)|\bpossu\w+\b[^.;]{0,30}\b(?:pena|punic)/.test(frase)
-      && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra|assentamentos|folha de alteracoes|ficha disciplinar|\bconsta|\bpossu/)))) continue;
+    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\b(?:a|e a) (?:primeira|segunda|terceira|quarta|quinta|ultima)\s+(?:uma\s+)?(?:pena|punicao|sancao)|\bfoi condenad|\bpor (?:duas|tres|quatro|cinco|\d+) vezes|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic|\bassentamentos\b|folha de alteracoes|ficha disciplinar|\bconsta(?:m|va)?\b[^.;]{0,40}\b(?:pena|punic)|\bpossu\w+\b[^.;]{0,30}\b(?:pena|punic)/.test(frase)
+      && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra|assentamentos|folha de alteracoes|ficha disciplinar|\bconsta|\bpossu|\b(?:a|e a) (?:primeira|segunda|terceira|quarta|quinta|ultima)\s|\bfoi condenad|\bpor (?:duas|tres|quatro|cinco|\d+) vezes/)))) continue;
     /* frase inteira sobre antecedentes, sem verbo de aplicar ("Antecedentes: impedimento disciplinar de 2 dias, BI nº 45/2019") */
     { const ini = Math.max(antes.lastIndexOf('.'), antes.lastIndexOf(';'), antes.lastIndexOf('\n')), d0 = base.slice(mp.index), f0 = d0.search(/[.;\n]/);
       const sent = antes.slice(ini + 1) + (f0 < 0 ? d0 : d0.slice(0, f0));
@@ -204,11 +204,23 @@ function penas(base, exigeCtx) {
    quando o padrão se repete no documento. ã, õ, ç, â, ê, í, ú, ô nunca são palavras sozinhas; depois de á, â, ê, í, ú, ô o pedaço
    seguinte não é colado quando é uma palavra curta comum ("est á de"). */
 function juntaAcentos(s) {
-  if ((s.match(/[A-Za-z] [ãõçÃÕÇâêíúôÂÊÍÚÔ]+ [A-Za-z]/g) || []).length < 2) return s;
-  const PAR = /^(?:de|do|da|dos|das|a|o|e|as|os|em|no|na|um|uma|se|que|por|foi|com|ser|sem|ao|aos|para|nao|não|mais|ja|já|sao|são)$/i;
-  return s.replace(/([A-Za-zÀ-ÿ]+)((?: [ãõçÃÕÇâêíúôáÂÊÍÚÔÁ]+(?=[ .,;:)!?\n]|$))+)(?: ([A-Za-zÀ-ÿ]+))?/g,
-    (m, a, meio, b) => a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçÃÕÇ]$/.test(meio) && PAR.test(b) ? ' ' + b : b))
-    .replace(/(^|[^A-Za-zÀ-ÿ])([B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]) ([éÉ]) ([A-Za-z]{2,})/g, '$1$2$3$4');
+  if ((s.match(/[A-Za-z] [ãõçÃÕÇâêíúôéáóÂÊÍÚÔÉÁÓ]+(?= )/g) || []).length >= 2) {
+    const PAR = /^(?:de|do|da|dos|das|a|o|e|as|os|em|no|na|um|uma|se|que|por|foi|com|ser|sem|ao|aos|para|nao|não|mais|ja|já|sao|são)$/i;
+    /* palavras que terminam na letra acentuada: o pedaço seguinte é outra palavra ("h á outras", "est á presente") */
+    const FIM = /^(?:h|j|est|ser|ter|haver|estar|poder|dever|far|dar|voc)[áâêô]$/i;
+    /* repetido até estabilizar: o pedaço deixado separado ("h á circunst â ncias") é juntado na volta seguinte */
+    for (let i = 0, ant = ''; i < 4 && ant !== s; i++) ant = s, s = s.replace(/([A-Za-zÀ-ÿ]+)((?: [ãõçÃÕÇâêíúôáóÂÊÍÚÔÁÓ]+(?=[ .,;:)!?\n]|$))+)(?: ([A-Za-zÀ-ÿ]+))?(?=( [ãõçâêíúôáóéÃÕÇÂÊÍÚÔÁÓÉ])?)/g,
+      /* depois de á/â/ê/ô (que podem terminar palavra: "há", "está", "você"), o pedaço seguinte não é colado quando é palavra curta
+         comum ou quando ele mesmo continua com outra letra acentuada solta ("h á circunst â ncias") */
+      (m, a, meio, b, seg) => a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçíúÃÕÇÍÚ]$/.test(meio) && (PAR.test(b) || FIM.test(a + meio.replace(/ /g, '')) || (seg && b.length > 2)) ? ' ' + b : b));
+    s = s.replace(/(^|[^A-Za-zÀ-ÿ])([B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]) ([éÉ]) ([A-Za-z]{2,})/g, '$1$2$3$4')
+      .replace(/([A-Za-z]{2,}) ([éÉ]) ([a-zA-Z])(?![A-Za-zÀ-ÿ])/g, '$1$2$3') // "algu é m"
+      /* "Ex é rcito": nenhuma palavra começa com duas consoantes como "rc", então o "é" está no meio da palavra */
+      .replace(/([A-Za-z]{2,}) ([éÉ]) ((?![bcdfgptvBCDFGPTV][lrLR]|[clnCLN][hH])[b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z]{2}[A-Za-zÀ-ÿ]*)/g, '$1$2$3');
+  }
+  /* sempre: "ç" nunca é palavra nem termina palavra, e "ão", "ões", "ães" nunca são palavras sozinhas ("servi ç os", "execuç ão") */
+  return s.replace(/([A-Za-z]) ([üÜ]) ?(?=[A-Za-z])/g, '$1$2').replace(/([A-Za-zÀ-ÿ]) ([çÇ])(?=[A-Za-zÀ-ÿ ])/g, '$1$2').replace(/([çÇ]) (?=[A-Za-zÀ-ÿ])/g, '$1')
+    .replace(/([A-Za-zÀ-ÿ]) ((?:ã|Ã)(?:o|O|os|OS|e|E|es|ES)|(?:õ|Õ)(?:es|ES|e|E))(?=[\s.,;:)!?]|$)/g, '$1$2');
 }
 /* Texto com uma ou duas palavras por linha (camada de OCR de digitalizadores, como o CamScanner): as quebras viram espaço,
    menos depois de pontuação seguida de maiúscula (fim de frase). Também junta a lista de itens quebrada antes da descrição
@@ -220,8 +232,8 @@ function achata(texto) {
     if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ');
   }
   /* quebra de linha dentro da descrição de um item entre parênteses ("9 (Deixar de cumprir ...\n... da classe) 40 (...)") */
-  for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\([A-Za-zÀ-ÿ"“][^()\n]{0,700})\n(?=[^()]{0,700}\))/g, '$1 '); }
-  texto = texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\([A-Za-zÀ-ÿ"“])/g, '$1 ');
+  for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\(\s*[A-Za-zÀ-ÿ"“][^()\n]{0,700})\n(?=[^()]{0,700}\))/g, '$1 '); }
+  texto = texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\(\s*[A-Za-zÀ-ÿ"“])/g, '$1 ');
   /* pontuação dentro da descrição do item entre parênteses não fecha a frase (a lista de itens continua depois) */
   texto = texto.replace(/(\b\d{1,3}\s*\()([A-Za-zÀ-ÿ"“](?:[^()]|\([^()]{0,80}\)){2,700})(\))/g, (m, a, b, c) => a + b.replace(/[.;:](?=\s|$)/g, ',').replace(/\s*\n\s*/g, ' ') + c);
   return texto.replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
@@ -343,9 +355,10 @@ function analisar(texto, ent, ehNota) {
     }
   }
   /* dispositivo que qualifica a transgressão entre aspas ("transgressão disciplinar “leve”"): é a classificação da autoridade */
-  if (!r.tamDecl) for (const cl of clausulas(concl, true)) {
-    const m = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?["“'](leve|media|grave)["”']/.exec(norm(cl));
-    const its = new Set(); citacoesItens(cl).forEach(c => numeros(c.lista).forEach(k => its.add(k)));
+  if (!r.tamDecl) for (const cl of [...clausulas(concl, true), ...clausulas(corpo, true)]) {
+    /* aspa de abertura basta ("transgressão disciplinar "leve infringindo ..."); itens do próprio documento ("item 2 desta decisão") não contam */
+    const m = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?["“'](leve|media|grave)\b/.exec(norm(cl));
+    const its = new Set(); citacoesItens(cl).forEach(c => numeros(c.lista).forEach(k => { if (r.itens.includes(k)) its.add(k); }));
     if (m && its.size <= 1) { if (its.size === 1 && r.itens.includes([...its][0])) r.tamanhos[[...its][0]] = m[1]; else if (!its.size) r.tamDecl = m[1]; }
   }
   /* Nota de Punição (ou campo "Da classificação:") com um só tamanho e sem tamanho por item: é a classificação da conduta inteira */
@@ -374,6 +387,9 @@ function analisar(texto, ent, ehNota) {
   for (let i = 0; i < linhas.length; i++) {
     let nb = norm(linhas[i]);
     let ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
+    /* subtítulo "e. Atenuantes:" / "f) Agravantes -": o tipo é o do subtítulo, mesmo que o texto da linha cite os dois */
+    const sub = /^\s*(?:[a-z]\s*[.)]|\d{1,2}\s*[.)]|[ivx]{1,4}\s*[-–.)])?\s*(?:das?\s+|circunstancias\s+)?(atenuantes?|agravantes?)\b\s*[:\-–]/.exec(nb);
+    if (sub) { ehA = /agrav/.test(sub[1]); ehT = !ehA; }
     /* linha que traz outras frases antes do título da lista ("Não há atenuantes. São circunstâncias agravantes: III - ..."):
        o tipo é o da frase do título, e as frases anteriores seguem como texto comum */
     const mTit = /(agravantes?|atenuantes?)\b[^.;]{0,60}:/i.exec(linhas[i]);
@@ -385,7 +401,7 @@ function analisar(texto, ent, ehNota) {
         ehA = /agravantes?\b/.test(nb); ehT = /atenuantes?\b/.test(nb);
       }
     }
-    if (ehA !== ehT && /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb)) {
+    if (ehA !== ehT && (sub || /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb))) {
       const RX = ehA ? AGR_N : ATE_N, jun = [linhas[i]]; let achou = 0, j = i + 1;
       if (j < linhas.length && /^\s*(?:\d{1,2}\s*[-–).]\s*)?(?:nao ha|nao houve|nao constam?|nenhuma|inexist|nao se verifica)/.test(norm(linhas[j]))) { if (ehA) semAgrLista = true; blocos.push({txt: linhas[i] + ' ' + linhas[j]}); i = j; continue; }
       for (; j < linhas.length && j <= i + 10; j++) {
@@ -545,7 +561,7 @@ function analisar(texto, ent, ehNota) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CALC = window.SYSPAD_CALC;
-window.SYSPAD_DEC = {analisar, docxTexto, juntaLinhas, achata, citacoesItens, clausulas};
+window.SYSPAD_DEC = {analisar, docxTexto, juntaLinhas, achata, citacoesItens, clausulas, pdfTexto};
 if (!CALC || !$('decArq')) return;
 const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'impedimento disciplinar', rep: 'repreensão', adv: 'advertência'};
 const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
