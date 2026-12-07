@@ -151,6 +151,7 @@ const itemsTxt=ids=>join(ids.map(id=>BYID[id].n));
 const whyCls=k=>{const x=BYID[k];if(!x)return '';const ch=clsOf[k]!==K2C[x.c];return ch?(ovm[k]?`, porque ${ovm[k]}`:''):(x.modF?`, ${x.modF}`:'');};
 const summary=res=>res.kind==='ind'?res.groups.map(g=>`item ${BYID[g.key].n}: ${g.r.short}`).join('; '):res.groups[0].r.full;
 
+let SEMPUN='';
 function render(){
  // trava da agravante II na conexão (antes de ler o estado)
  const conM=sel.length>=2&&((document.querySelector('input[name=link]:checked')||{}).value||'con')==='con',lockII=conM&&!semII;
@@ -236,8 +237,10 @@ function render(){
    r.corte?`<b>Teto:</b> ${r.corte===1?'1 degrau passou':r.corte+' degraus passaram'} do limite de 10 e não ${r.corte===1?'entra':'entram'} na conta; a punição fica no máximo da faixa (art. 24, parágrafo único).`:null,
    `<b>Resultado:</b> ${esc(r.full)}.`].filter(Boolean).map(t=>`<li>${t}</li>`).join('');
  }
+ // decisão absolutória: sem punição, a memória de cálculo não mostra conta
+ if(SEMPUN&&!sel.length)$('steps').innerHTML=`<li><b>Sem punição:</b> ${esc(SEMPUN)}</li>`;
  // textos
- $('txtF').value=formal(s,res)+EXTRA;$('txtS').value=simple(s,res);
+ $('txtF').value=SEMPUN&&!sel.length?'':formal(s,res)+EXTRA;$('txtS').value=SEMPUN&&!sel.length?'':simple(s,res);
  // aviso na seção do Anexo
  $('tsel').innerHTML=sel.length?`<b>Marcado na calculadora:</b> ${sel.length===1?'item':'itens'} ${itemsTxt(sel)}${sel.length>1?(res.kind==='con'?' (ligados)':' (independentes)'):''}. Resultado: ${esc(summary(res))}. <a href="#calculadora">Ver a conta completa</a>`:'Clique nas transgressões cometidas para marcá-las na calculadora. Pode marcar mais de uma.';
  fitTipo();
@@ -273,7 +276,7 @@ function simple(s,res){
 function restaurar(d){
  d=d||{};
  document.querySelectorAll('#ctl input[type=checkbox]').forEach(i=>{i.checked=false;i.disabled=false;});
- sel=(d.sel||[]).filter(id=>BYID[id]);clsOf={};ovm={};a2Auto=false;semII=!!d.semII;tamEsc=!!d.tamEscolhido;
+ sel=(d.sel||[]).filter(id=>BYID[id]);clsOf={};ovm={};a2Auto=false;SEMPUN='';semII=!!d.semII;tamEsc=!!d.tamEscolhido;
  prinPick=sel.includes(d.prinPick)?d.prinPick:null;
  sel.forEach(id=>{clsOf[id]=d.clsOf&&CLS[d.clsOf[id]]?d.clsOf[id]:K2C[BYID[id].c];if(d.ovm&&d.ovm[id])ovm[id]=String(d.ovm[id]);});
  if(!sel.length)clsOf._=d.clsOf&&CLS[d.clsOf._]?d.clsOf._:'media';
@@ -293,7 +296,7 @@ function estado(){
   agrCodes:s.agr.map(a=>a[1]),ateCodes:s.ate.map(a=>a[1]),resumo:summary(res),txtF:$('txtF').value,txtS:$('txtS').value};
 }
 const AGRIDS=Object.fromEntries(AGR.map(a=>[a[1],a[0]])),ATEIDS=Object.fromEntries(ATE.map(a=>[a[1],a[0]]));
-window.SYSPAD_CALC={avisos,estado,restaurar,aoMudar:f=>LS.push(f),limpar:()=>restaurar({}),extraTexto:t=>{t=t||'';if(t!==EXTRA){EXTRA=t;render();}},ENT,BYID,CN,CLS,AGRIDS,ATEIDS};
+window.SYSPAD_CALC={avisos,estado,restaurar,aoMudar:f=>LS.push(f),limpar:()=>restaurar({}),semPunicao:m=>{SEMPUN=m||'';render();},extraTexto:t=>{t=t||'';if(t!==EXTRA){EXTRA=t;render();}},ENT,BYID,CN,CLS,AGRIDS,ATEIDS};
 async function copy(id,ok){
  const t=$(id);try{await navigator.clipboard.writeText(t.value);$(ok).textContent='Copiado.';}catch(e){t.focus();t.select();$(ok).textContent='Selecionado: use Ctrl+C.';}
  setTimeout(()=>{$(ok).textContent='';},2500);

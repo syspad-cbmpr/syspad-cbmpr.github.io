@@ -2,7 +2,7 @@
    Camada do piloto: login, histórico, casos semelhantes, painel e administração.
    Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
 (() => {
-const VERSAO = '0.2.8-piloto';
+const VERSAO = '0.2.9-piloto';
 const CFG = window.SYSPAD_CONFIG || {};
 const CALC = window.SYSPAD_CALC;
 const $ = id => document.getElementById(id);
@@ -244,6 +244,14 @@ function prepararSalvar() {
   if (me.papel === 'admin') { un.innerHTML = opcoesUn(me.unidade_id, true, 'Escolha a unidade'); un.disabled = false; }
   else { un.innerHTML = me.unidade_id ? `<option value="${me.unidade_id}">${esc(nomeUn(me.unidade_id))}</option>` : '<option value="">Sem unidade vinculada</option>'; un.disabled = true; }
 }
+/* documentos de outro FATD: o administrador escolhe de novo a unidade do caso (não fica a do caso anterior) */
+let fatdUlt = null;
+window.addEventListener('syspad-dec', e => {
+  const d = e.detail || {}; if (!d.lida || !me || me.papel !== 'admin') return;
+  const f = d.fatd ? d.fatd.replace(/\s/g, '') : null;
+  if (f !== fatdUlt && $('sUn') && !$('sUn').disabled) $('sUn').value = '';
+  fatdUlt = f;
+});
 const RX_CPF = /\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/;
 const RX_RG = /\bRG\b\s*(n[ºo°.]*\s*)?[:\-]?\s*\d/i;
 $('bSalvar').addEventListener('click', async () => {

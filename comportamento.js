@@ -70,7 +70,7 @@ function lerTexto(txt) {
     else if (/repreendid[oa]|\brepreensao\b|\brepreesao\b/.test(N)) tipo = 'rep';
     else if (/advertencia|\badvertid[oa]/.test(N)) tipo = 'adv';
     const dm = /por\s+(\d{1,2})\s*\(/i.exec(sint) || /(\d{1,2})\s*\([a-zà-ú\s]+\)\s*dias/i.exec(sint) || /\(\s*(\d{1,2})\s*\)\s*dias/i.exec(sint) || /\b(\d{1,2})\s+dias?\s+de\s+(?:pris|deten|imped)/i.exec(sint);
-    const fatd = /(?:FATD|Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d{1,5}\/\d{4})/i.exec(sint);
+    const fatd = /(?:FATD|Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d(?:\s*\d){0,4}\s*\/\s*\d{4})/i.exec(sint);
     const cancelada = /\bcancelad[oa]\b|cancelamento d[ao]s? (registro|punicao)/.test(N);
     // Nota de cancelamento costuma citar só o nome da punição ("detenção", sem "disciplinar").
     if (cancelada && !tipo && !reclassNota) tipo = /\bprisao\b/.test(N) ? 'pri' : /\bdeten[cs]ao\b/.test(N) ? 'det' : /\bimpedimento\b/.test(N) ? 'imp' : /\brepreensao\b/.test(N) ? 'rep' : /\badvertencia\b/.test(N) ? 'adv' : null;
@@ -86,7 +86,7 @@ function lerTexto(txt) {
       relevada: /\brelev[oa]\b|\brelevad[oa]\b|relevo o cumprimento/.test(N),
       cancelada,
       reclass: (reclassNota || /reclassifica|ingressou/.test(N)) && !tipo,
-      fatd: fatd ? fatd[1] : null
+      fatd: fatd ? fatd[1].replace(/\s/g, '') : null
     });
   }
   // Se a ficha mantém o registro original e também a nota de cancelamento, marca o original como cancelado
@@ -255,21 +255,47 @@ let hist = [], estadoUlt = null, anterior = null, fichaLida = false, linha = [],
 /* nº do FATD da decisão lida: a punição desse mesmo FATD, se já estiver na ficha, não é punição anterior */
 let fatdDec = null, decLida = false, tiradas = [];
 const numFatd = s => { const m = /(\d{1,5})\s*\/\s*(\d{4})/.exec(s || ''); return m ? `${Number(m[1])}/${m[2]}` : null; };
+/* A ficha já traz a punição deste FATD: ela sai da tabela de anteriores, a data dela passa a ser a "data desta punição" e,
+   se o comportamento mudou com ela, o comportamento atual volta a ser o de antes dela (a conta refaz a mudança). */
+let ajusteProprio = null;
 function tiraProprio() {
   if (!fichaLida || !fatdDec) return;
   const ex = hist.filter(p => p.fatd && numFatd(p.fatd) === fatdDec);
-  if (ex.length) { hist = hist.filter(p => !ex.includes(p)); tiradas.push(...ex); }
+  if (!ex.length) return;
+  hist = hist.filter(p => !ex.includes(p)); tiradas.push(...ex);
+  const pr = ex.filter(p => p.data).sort((a, b) => b.data - a.data)[0];
+  if (!pr || ajusteProprio) return;
+  ajusteProprio = {data: $('cmpData').value, atual: $('cmpAtual').value, desde: $('cmpDesde').value, anterior, mudou: false};
+  $('cmpData').value = iso(pr.data);
+  const desdeAt = deISO($('cmpDesde').value);
+  if (anterior && desdeAt && desdeAt >= pr.data && $('cmpAtual').value) {
+    const antes = linha.filter(g => g.data < desdeAt);
+    let k = antes.length - 1;
+    while (k > 0 && antes[k - 1].nivel === anterior.nivel) k--;
+    $('cmpAtual').value = anterior.nivel;
+    $('cmpDesde').value = k >= 0 && antes[k] && antes[k].nivel === anterior.nivel ? iso(antes[k].data) : '';
+    const prev = k > 0 ? antes[k - 1] : null;
+    anterior = prev && prev.nivel !== anterior.nivel ? {nivel: prev.nivel, ate: antes[k].data} : null;
+    ajusteProprio.mudou = true;
+  }
+}
+function desfazProprio() {
+  if (!ajusteProprio) return;
+  $('cmpData').value = ajusteProprio.data;
+  if (ajusteProprio.mudou) { $('cmpAtual').value = ajusteProprio.atual; $('cmpDesde').value = ajusteProprio.desde; anterior = ajusteProprio.anterior; }
+  ajusteProprio = null;
 }
 function notaFicha() {
   if (!fichaLida) return;
   let n = msgFicha;
-  if (tiradas.length) n += ` A punição do próprio FATD nº ${fatdDec} já está na ficha e foi tirada da tabela: ela não conta como punição anterior.`;
+  if (tiradas.length) n += ` A punição do próprio FATD nº ${fatdDec} já está na ficha e foi tirada da tabela: ela não conta como punição anterior.`
+    + (ajusteProprio ? ` A data desta punição passou a ser a da ficha (${br(deISO(ajusteProprio && $('cmpData').value))})${ajusteProprio.mudou ? ` e o comportamento atual passou a ser o de antes dela (${NOME[$('cmpAtual').value].toUpperCase()}${$('cmpDesde').value ? ' desde ' + br(deISO($('cmpDesde').value)) : ''}), para a conta não contar a punição duas vezes` : ''}.` : '');
   else if (decLida && !fatdDec && hist.length) n += ' Atenção: a decisão não traz o número do FATD. Se a punição deste FATD já aparece na tabela abaixo, apague-a: ela não conta como punição anterior.';
   $('cmpLido').textContent = n;
 }
 window.addEventListener('syspad-dec', e => {
   const d = e.detail || {}; decLida = !!d.lida; const novo = numFatd(d.fatd);
-  if (novo !== fatdDec && tiradas.length) { hist.push(...tiradas); hist.sort((a, b) => (a.data || 0) - (b.data || 0)); tiradas = []; }
+  if (novo !== fatdDec && tiradas.length) { hist.push(...tiradas); hist.sort((a, b) => (a.data || 0) - (b.data || 0)); tiradas = []; desfazProprio(); }
   fatdDec = novo; tiraProprio(); notaFicha(); if (fichaLida) desenhaHist();
 });
 function linhaHist(p, i) {
@@ -290,7 +316,7 @@ $('cmpArq').addEventListener('change', async e => {
   try {
     const r = await lerPDF(f);
     if (!r.atual && !r.registros.length && !r.ficha) throw new Error('formato');
-    oficial = r.oficial && !r.atual; tiradas = [];
+    oficial = r.oficial && !r.atual; tiradas = []; if (ajusteProprio) { $('cmpData').value = ajusteProprio.data; ajusteProprio = null; }
     if (r.atual) $('cmpAtual').value = r.atual; else if (oficial) $('cmpAtual').value = '';
     $('cmpDesde').value = r.desde ? iso(r.desde) : '';
     anterior = r.anterior || null; fichaLida = true;
@@ -321,7 +347,7 @@ $('cmpHist').addEventListener('change', e => {
 });
 $('cmpHist').addEventListener('click', e => { const b = e.target.closest('[data-rmh]'); if (b) { hist.splice(+b.dataset.rmh, 1); desenhaHist(); } });
 ['cmpAtual', 'cmpDesde', 'cmpData'].forEach(id => $(id).addEventListener('change', calcular));
-$('cmpLimpar').addEventListener('click', () => { hist = []; anterior = null; fichaLida = false; oficial = false; tiradas = []; msgFicha = ''; linha = []; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
+$('cmpLimpar').addEventListener('click', () => { if (ajusteProprio) { $('cmpData').value = ajusteProprio.data; ajusteProprio = null; } hist = []; anterior = null; fichaLida = false; oficial = false; tiradas = []; msgFicha = ''; linha = []; $('cmpAtual').value = ''; $('cmpDesde').value = ''; $('cmpLido').textContent = ''; desenhaHist(); });
 $('cmpData').value = iso(hoje());
 
 function novasPunicoes(est, data) {

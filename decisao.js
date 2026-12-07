@@ -6,7 +6,7 @@
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROM = {I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10};
 const NEG = /(afast|nao\s+(?:se\s+)?(?:sao|e|foi|foram|ficou|ficaram|restou|restaram|reconhec|configur|caracteriz|identific|prov|incide|ha\b|houve|se aplica|correspond)|absolv|improced|insubsist|arquiv|exclu[ií]|descaracteriz|rejeit)/;
-const POS = /(reconhecendo|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
+const POS = /(reconhecendo|incorr|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
 
 /* ---------- pdf.js: cópia local (vendor/), com o CDN como reserva ---------- */
 async function carregaPdfjs() {
@@ -119,7 +119,7 @@ function penas(base, exigeCtx) {
     if (v && v.index > 0) { const depois = penas(base.slice(v.index), true === false); if (depois.length) return depois; }
   }
   /* "10 (dez) dias de DETENÇÃO", "pena de REPREENSÃO", "punição disciplinar de prisão", e o erro comum "REPREESÃO" */
-  const rxP = /(prisao disciplinar|pres[oa] disciplinarmente|deten[cs]ao disciplinar|detid[oa] disciplinarmente|impedimento disciplinar|impedid[oa] disciplinarmente|(?<=\bdias? de )(?:prisao|deten[cs]ao|impedimento)\b|(?<=\b(?:pena|punicao|sancao)(?: disciplinar)?(?: de| consistente em| na forma de| aplicada)?\s*[:\-–]?\s*)(?:prisao|deten[cs]ao|impedimento)\b|(?:prisao|deten[cs]ao|impedimento)(?=\s+(?:disciplinar\s+)?(?:de|por|pelo prazo de)\s+0?\d)|repreensao|repreesao|repreendid[oa]|advertencia|advertid[oa])/g;
+  const rxP = /(prisao disciplinar|pres[oa] disciplinarmente|deten[cs]ao disciplinar|detid[oa] disciplinarmente|impedimento disciplinar|impedid[oa] disciplinarmente|(?<=\bdias? de )(?:prisao|deten[cs]ao|impedimento)\b|(?<=\b(?:pena|punicao|sancao)(?: disciplinar)?(?: de| consistente em| na forma de| aplicada)?\s*[:\-–]?\s*)(?:prisao|deten[cs]ao|impedimento)\b|(?:prisao|deten[cs]ao|impedimento)(?=\s+(?:disciplinar\s+)?(?:de|por|pelo prazo de)\s+0?\d)|(?<=\bfica(?:ra)?\s+)(?:detid[oa]|pres[oa]|impedid[oa])\b|repreensao|repreesao|repreendid[oa]|advertencia|advertid[oa])/g;
   const EXT = {um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30};
   /* Todas as punições citadas no dispositivo. Ignora pedido/recurso e a descrição da faixa ("varia da repreensão à detenção").
      Os dias podem vir depois ("por 03 (três) dias", "de 3 (três) dias", "por 3 dias") ou antes ("3 (três) dias de detenção"). */
@@ -260,11 +260,34 @@ function analisar(texto, ent, ehNota) {
 
   /* agravantes e atenuantes */
   const AGR_N = [['a1', /mau comportamento/], ['a2', /pratica simultanea|conexao de duas ou mais/], ['a3', /reincid/], ['a4', /conluio/], ['a5', /abus\w* de (?:sua )?autoridade/],
-    ['a6', /durante o servico|estar de servico|em servico\b/], ['a7', /presenca de subordinad/], ['a8', /premedit/], ['a9', /presenca da tropa|presenca de tropa/], ['a10', /presenca de publico|presenca do publico|em publico/]];
+    ['a6', /durante (?:o|a execucao do) servico|estar de servico|em servico\b/], ['a7', /presenca de subordinad/], ['a8', /premedit/], ['a9', /presenca da tropa|presenca de tropa/], ['a10', /presenca de publico|presenca do publico|em publico/]];
   const ATE_N = [['t1', /bom comportamento|comportamento (?:bom|otimo|excepcional)/], ['t2', /relevancia de servicos|servicos relevantes|servicos prestados/], ['t3', /evitar mal maior/], ['t4', /defesa propria|defesa de direitos|defesa de seus direitos/], ['t5', /falta de pratica|pouca pratica/]];
   const VI = {a: 'a6', b: 'a7', c: 'a8', d: 'a9', e: 'a10'};
   const pos = {agr: new Set(), ate: new Set()}, neg = {agr: new Set(), ate: new Set()};
-  for (const par of t.split(/\n+/)) {
+  /* Listas de circunstâncias em linhas separadas ("São circunstâncias atenuantes:" / "1 - Bom Comportamento"): as linhas da lista
+     entram no mesmo bloco do título. Só entram linhas cujo texto é o de uma circunstância do tipo do título (ou um título de inciso
+     terminado em ":" e alíneas "a)"), para não puxar parágrafos vizinhos. Lista com todas as circunstâncias é transcrição do artigo. */
+  const linhas = t.split(/\n+/), blocos = [];
+  let semAgrLista = false;
+  for (let i = 0; i < linhas.length; i++) {
+    const nb = norm(linhas[i]);
+    const ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
+    if (ehA !== ehT && /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:\s*$/.test(nb)) {
+      const RX = ehA ? AGR_N : ATE_N, jun = [linhas[i]]; let achou = 0, j = i + 1;
+      if (j < linhas.length && /^\s*(?:\d{1,2}\s*[-–).]\s*)?(?:nao ha|nao houve|nao constam?|nenhuma|inexist|nao se verifica)/.test(norm(linhas[j]))) { if (ehA) semAgrLista = true; blocos.push({txt: linhas[i] + ' ' + linhas[j]}); i = j; continue; }
+      for (; j < linhas.length && j <= i + 10; j++) {
+        const nl = norm(linhas[j]).trim(), corpoL = nl.replace(/^(?:\d{1,2}|[ivx]{1,4}|[a-e])\s*[-–—).]\s*/, '');
+        if (/agravante|atenuante|\b(?:fica|decido|aplic|classific|puni)/.test(nl)) break;
+        if (RX.some(([, rx]) => rx.test(corpoL.slice(0, 80)))) { achou++; jun.push(linhas[j]); continue; }
+        if (/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]\s*[^:]{3,60}:\s*$/.test(nl) || /^[a-e]\s*\)/.test(nl)) { jun.push(linhas[j]); continue; }
+        break;
+      }
+      if (achou >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); i = j - 1; continue; }
+      if (achou) { blocos.push({txt: jun.join('; '), lista: ehA ? 'A' : 'T'}); i = j - 1; continue; }
+    }
+    blocos.push({txt: linhas[i]});
+  }
+  for (const {txt: par, lista} of blocos) {
     const P = norm(par);
     const temA = /agravante|art\.?\s*20\b/.test(P), temT = /atenuante|art\.?\s*19\b/.test(P);
     if (!temA && !temT) continue;
@@ -293,7 +316,7 @@ function analisar(texto, ent, ehNota) {
           }
         }
         for (const m of cl.matchAll(/(?:incisos?|itens?|agravantes?)\s+((?:VIII|VII|VI|IV|IX|V|III|II|I|X)(?:\s*(?:,|e)\s*(?:VIII|VII|VI|IV|IX|V|III|II|I|X))*)\s*,?\s*(?:d[oa]\s+)?art\.?\s*20\b/gi)) romanos(m[1]).forEach(k => { if (k >= 1 && k <= 5) alvo.agr.add('a' + k); });
-        if (/agravante/.test(n)) AGR_N.forEach(([id, rx]) => { if (rx.test(n)) alvo.agr.add(id); });
+        if (/agravante/.test(n) || lista === 'A') AGR_N.forEach(([id, rx]) => { if (rx.test(n)) alvo.agr.add(id); });
       }
       if (temT || /atenuante|art\.?\s*19\b/.test(n)) {
         for (const m of cl.matchAll(/art\.?\s*19\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?((?:IV|V|III|II|I)\b(?:\s*(?:,\s*e|,|e)\s*(?:IV|V|III|II|I)\b)*)/gi)) romanos(m[1]).forEach(k => k <= 5 && alvo.ate.add('t' + k));
@@ -307,6 +330,7 @@ function analisar(texto, ent, ehNota) {
   }
   /* "Não há circunstâncias agravantes", "não possui agravantes", "sem agravantes": a decisão nega todas */
   r.semAgr = /\b(?:nao\s+(?:ha|houve|possui|possuia|existem?|incidem?|incide|constam?|se verificam?|se vislumbram?|foram (?:verificadas|reconhecidas|identificadas)|se reconhecem|ha que se falar em)\s+(?:quaisquer\s+|nenhuma\s+)?(?:circunstancias?\s+)?agravantes?|sem\s+(?:circunstancias?\s+)?agravantes|nenhuma\s+(?:circunstancia\s+)?agravante|inexist\w*\s+(?:de\s+)?(?:circunstancias?\s+)?agravantes?|ausen\w*\s+(?:de\s+)?(?:circunstancias?\s+)?agravantes?)\b/.test(T);
+  if (semAgrLista) r.semAgr = true;
   r.agr = [...pos.agr].filter(x => !neg.agr.has(x)).sort((a, b) => +a.slice(1) - +b.slice(1));
   r.ate = [...pos.ate].filter(x => !neg.ate.has(x)).sort((a, b) => +a.slice(1) - +b.slice(1));
   if (r.semAgr && r.agr.length) r.semAgr = false; // nega só algumas: vale o que foi reconhecido
@@ -347,8 +371,8 @@ function analisar(texto, ent, ehNota) {
   r.absolvicao = absol && !aps.length && !proced;
   r.apartado = !aps.length && /\b(em apartado|em separado|nota de punicao)\b/.test(base);
   /* nº do FATD julgado: no cabeçalho ou em "decisão do FATD nº ..." (nunca um FATD só citado no texto) */
-  const fm = /\bFATD\s*(?:n[ºo°.]*\s*)?(\d{1,5}\s*\/\s*\d{4})/i.exec(t.slice(0, 400))
-    || /(?:decis[ãa]o|solu[çc][ãa]o)\s+(?:do|no|de)\s+(?:FATD|Formul[áa]rio\s+de\s+Apura[çc][ãa]o\s+de\s+Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d{1,5}\s*\/\s*\d{4})/i.exec(t);
+  const fm = /\bFATD\s*(?:n[ºo°.]*\s*)?(\d(?:\s*\d){0,4}\s*\/\s*\d{4})/i.exec(t.slice(0, 400))
+    || /(?:decis[ãa]o|solu[çc][ãa]o)\s+(?:do|no|de)\s+(?:FATD|Formul[áa]rio\s+de\s+Apura[çc][ãa]o\s+de\s+Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d(?:\s*\d){0,4}\s*\/\s*\d{4})/i.exec(t);
   r.fatd = fm ? fm[1].replace(/\s/g, '') : null;
   /* mais de uma punição só conta quando cada uma vem ligada a um item ("pelo item 40") */
   r.aplicadas = aps.length > 1 && aps.every(a => a.item) ? aps.map(a => ({tipo: a.tipo, dias: a.dias, item: a.item})) : (r.aplicada ? [r.aplicada] : []);
@@ -365,7 +389,7 @@ const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'i
 const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
 const AGRT = {a1: 'I (mau comportamento)', a2: 'II (faltas juntas)', a3: 'III (reincidência)', a4: 'IV (conluio)', a5: 'V (abuso de autoridade)', a6: 'VI, a (em serviço)', a7: 'VI, b (frente a subordinado)', a8: 'VI, c (premeditação)', a9: 'VI, d (frente à tropa)', a10: 'VI, e (frente ao público)'};
 const ATET = {t1: 'I (bom comportamento)', t2: 'II (serviços relevantes)', t3: 'III (evitar mal maior)', t4: 'IV (defesa própria ou de direitos)', t5: 'V (pouca prática do serviço)'};
-let lido = null, nota = null;
+let lido = null, nota = null, fatdAuto = null;
 const descreve = a => a ? `${a.dias ? a.dias + ' (' + a.dias + ') ' : ''}${a.dias ? (a.dias === 1 ? 'dia de ' : 'dias de ') : ''}${TIPO[a.tipo]}`.replace(/^(\d+) \(\d+\) /, '$1 ') : '';
 function tipoDaConta(g) {
   if (g.degraus === 0) return {tipo: g.tamanho === 'grave' ? 'pri' : g.tamanho === 'media' ? 'rep' : 'adv', dias: g.tamanho === 'grave' ? 1 : null};
@@ -389,9 +413,10 @@ function confere() {
     if (aps.length === est.grupos.length) {
       const pares = est.grupos.map(g => ({g, c: tipoDaConta(g), a: aps.find(a => a.item === (CALC.BYID[g.item] || {}).n)}));
       const ok = pares.every(p => p.a && igual(p.c, p.a));
+      const recs = ok ? '' : pares.filter(p => p.a && !igual(p.c, p.a)).map(p => recomenda(p.g, p.a).replace('<b>Recomendação de correção.</b>', `<b>Recomendação de correção (item ${(CALC.BYID[p.g.item] || {}).n}).</b>`)).join('');
       boxN.innerHTML = lim + (ok
         ? `<p class="dc ok2"><b>Confere.</b> A decisão aplicou uma punição para cada falta, o mesmo resultado da conta.</p>`
-        : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(aps.map(a => descreve(a) + (a.item ? ' (item ' + a.item + ')' : '')).join('; '))}; a conta dá ${esc(est.grupos.map(g => g.texto + ' (item ' + (CALC.BYID[g.item] || {}).n + ')').join('; '))}. Confira.</p>`);
+        : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(aps.map(a => descreve(a) + (a.item ? ' (item ' + a.item + ')' : '')).join('; '))}; a conta dá ${esc(est.grupos.map(g => g.texto + ' (item ' + (CALC.BYID[g.item] || {}).n + ')').join('; '))}. Confira.</p>`) + recs;
     } else boxN.innerHTML = lim + `<p class="dc warn2">A decisão aplicou ${aps.length === 1 ? 'uma punição' : aps.length + ' punições'}; a conta atual tem ${est.grupos.length}, uma para cada falta (art. 37, VI). Confira a ligação entre as faltas no passo 1.</p>`;
     return;
   }
@@ -402,27 +427,60 @@ function confere() {
   }
   boxN.innerHTML = lim + (igual(c, a)
     ? `<p class="dc ok2"><b>Confere.</b> A decisão aplicou ${esc(descreve(a))}, o mesmo resultado da conta.</p>`
-    : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(descreve(a))}; a conta dá ${esc(g.texto)}. Confira as circunstâncias marcadas ou a fundamentação da decisão.</p>` + foraFaixa(g, a));
+    : `<p class="dc warn2"><b>Não confere.</b> A decisão aplicou ${esc(descreve(a))}; a conta dá ${esc(g.texto)}. Confira as circunstâncias marcadas ou a fundamentação da decisão.</p>` + foraFaixa(g, a) + recomenda(g, a));
+}
+/* Recomendação de correção: quando a pena aplicada difere da conta, mostra a diferença em degraus na régua da
+   classificação e o que a fundamentação precisaria explicitar. Texto de apoio: a fixação da pena dentro da faixa
+   cabe à autoridade, de forma motivada; a calculadora é só referência de conferência. */
+function recomenda(g, a) {
+  const C = CALC.CLS[g.tamanho]; if (!C) return '';
+  const FX = {leve: {adv: 0, imp: 1}, media: {rep: 0, det: 1}, grave: {pri: 1}};
+  if (!(a.tipo in FX[g.tamanho])) return '';
+  let dA;
+  if (g.tamanho === 'grave') dA = a.dias && a.dias > 1 ? a.dias / 3 : 0;
+  else dA = FX[g.tamanho][a.tipo] ? (a.dias ? a.dias / C.step : null) : 0;
+  if (dA == null) return '';
+  const dC = g.degraus, inteiro = Number.isInteger(dA), dif = dA - dC, n = x => x === 1 ? '1 degrau' : String(+x.toFixed(2)).replace('.', ',') + ' degraus';
+  const posA = inteiro ? (dA ? `a ${n(dA)} acima da pena-base` : 'à própria pena-base') : `a ${String(+dA.toFixed(2)).replace('.', ',')} degraus acima da pena-base, valor que não coincide com um degrau inteiro da régua (cada degrau vale ${C.step} ${C.step === 1 ? 'dia' : 'dias'})`;
+  const sentido = dA > 10
+    ? `A pena aplicada passa do limite máximo da faixa (art. 24, parágrafo único, do RDE), que nenhuma circunstância permite ultrapassar; a pena pela conta é ${esc(g.texto)}.`
+    : dif > 0
+    ? `A pena aplicada está ${n(Math.abs(dif))} acima da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias agravantes correspondentes' : 'a circunstância agravante correspondente'} (art. 20 do RDE) ou declare e motive a preponderância das agravantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`
+    : `A pena aplicada está ${n(Math.abs(dif))} abaixo da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias atenuantes correspondentes' : 'a circunstância atenuante correspondente'} (art. 19 do RDE) ou declare e motive a preponderância das atenuantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`;
+  return `<div class="dc rec"><p><b>Recomendação de correção.</b> Na régua da transgressão ${C.nome} (${C.faixa}), a conta do SYSPAD chega ${dC ? 'a ' + n(dC) + ' acima da pena-base' : 'à própria pena-base'} (${esc(g.texto)}); a pena aplicada, ${esc(descreve(a))}, corresponde ${posA}. ${dif ? sentido : ''}</p>
+<p class="hint">A fixação da pena dentro da faixa legal cabe à autoridade, de forma motivada (art. 37 do RDE). Esta recomendação é apenas uma referência de conferência: confira as circunstâncias marcadas nos passos 1 a 5 antes de ajustar a decisão.</p></div>`;
 }
 /* Decisão + Nota de Punição: o que a decisão omite vem da nota; o que as duas trazem e diverge gera aviso (vale a decisão). */
 function mesclar(d, n) {
   const r = {...d, avisos: [...d.avisos], tamanhos: {...n.tamanhos, ...d.tamanhos}, daNota: []};
   const NT = {leve: 'leve', media: 'média', grave: 'grave'}, lista = a => a.join(', ');
   const igual = (a, b) => a.length === b.length && a.every(x => b.includes(x));
-  if (!d.itens.length && n.itens.length) { r.itens = [...n.itens]; r.daNota.push('itens'); }
-  else if (n.itens.length && !igual(d.itens, n.itens)) r.avisos.push(`A decisão e a Nota de Punição citam itens diferentes (decisão: ${lista(d.itens)}; nota: ${lista(n.itens)}). Ficaram os da decisão.`);
+  /* Itens, agravantes e atenuantes: vale a SOMA da decisão e da nota (nenhum pode ficar de fora); a diferença é avisada.
+     Item que a decisão afasta expressamente não entra pela nota. */
+  const uniao = (a, b) => [...new Set([...a, ...b])];
+  const soNota = n.itens.filter(k => !d.itens.includes(k) && !d.afastados.includes(k)), barrados = n.itens.filter(k => d.afastados.includes(k));
+  if (soNota.length) { r.itens = uniao(d.itens, soNota).sort((x, y) => x - y); r.daNota.push('itens'); }
+  if (d.itens.length && n.itens.length && !igual(d.itens, n.itens)) r.avisos.push(`A decisão e a Nota de Punição citam itens diferentes (decisão: ${lista(d.itens) || 'nenhum'}; nota: ${lista(n.itens)}). Foram considerados todos: ${lista(r.itens)}.${barrados.length ? ` O item ${lista(barrados)}, afastado na decisão, ficou de fora.` : ''} Confira no passo 1.`);
+  else if (barrados.length) r.avisos.push(`A Nota de Punição cita o item ${lista(barrados)}, que a decisão afasta: ficou de fora. Confira no passo 1.`);
   const tD = d.tamDecl || d.tamanho, tN = n.tamDecl || n.tamanho;
   if (!tD && tN) { r.tamDecl = n.tamDecl; r.tamanho = n.tamanho; r.motivoTamanho = n.motivoTamanho; r.daNota.push('tamanho'); }
   else if (tD && tN && tD !== tN) r.avisos.push(`A decisão classifica a falta como ${NT[tD]} e a Nota de Punição, como ${NT[tN]}. Ficou a da decisão.`);
-  if (!d.agr.length && n.agr.length) {
-    if (d.semAgr) r.avisos.push(`A decisão diz que não há agravantes, mas a Nota de Punição reconhece ${n.agr.map(a => AGRT[a]).join('; ')}. Ficou a decisão.`);
-    else { r.agr = [...n.agr]; r.semAgr = false; r.daNota.push('agravantes'); }
-  } else if (d.agr.length && n.agr.length && !igual(d.agr, n.agr)) r.avisos.push(`A decisão e a Nota de Punição reconhecem agravantes diferentes. Ficaram as da decisão.`);
-  else if (!d.agr.length && !n.agr.length) r.semAgr = d.semAgr || n.semAgr;
-  if (!d.ate.length && n.ate.length) { r.ate = [...n.ate]; r.daNota.push('atenuantes'); }
-  else if (d.ate.length && n.ate.length && !igual(d.ate, n.ate)) r.avisos.push(`A decisão e a Nota de Punição reconhecem atenuantes diferentes. Ficaram as da decisão.`);
+  const nomesA = a => a.map(x => AGRT[x]).join('; '), nomesT = a => a.map(x => ATET[x]).join('; ');
+  const agrN = n.agr.filter(x => !d.agr.includes(x)), agrD = d.agr.filter(x => !n.agr.includes(x));
+  if (agrN.length) {
+    r.agr = uniao(d.agr, agrN).sort((x, y) => +x.slice(1) - +y.slice(1)); r.semAgr = false; r.daNota.push('agravantes');
+    if (d.semAgr) r.avisos.push(`A decisão diz que não há agravantes, mas a Nota de Punição reconhece ${nomesA(agrN)}. Foram consideradas as da nota. Confira no passo 3.`);
+    else if (d.agr.length) r.avisos.push(`A decisão e a Nota de Punição reconhecem agravantes diferentes (só na nota: ${nomesA(agrN)}${agrD.length ? '; só na decisão: ' + nomesA(agrD) : ''}). Foram consideradas todas. Confira no passo 3.`);
+  } else if (agrD.length && n.agr.length) r.avisos.push(`A decisão reconhece agravantes que a Nota de Punição não cita (${nomesA(agrD)}). Foram consideradas todas. Confira no passo 3.`);
+  if (!r.agr.length) r.semAgr = d.semAgr || n.semAgr;
+  const ateN = n.ate.filter(x => !d.ate.includes(x)), ateD = d.ate.filter(x => !n.ate.includes(x));
+  if (ateN.length) {
+    r.ate = uniao(d.ate, ateN).sort((x, y) => +x.slice(1) - +y.slice(1)); r.daNota.push('atenuantes');
+    if (d.ate.length) r.avisos.push(`A decisão e a Nota de Punição reconhecem atenuantes diferentes (só na nota: ${nomesT(ateN)}${ateD.length ? '; só na decisão: ' + nomesT(ateD) : ''}). Foram consideradas todas. Confira no passo 3.`);
+  } else if (ateD.length && n.ate.length) r.avisos.push(`A decisão reconhece atenuantes que a Nota de Punição não cita (${nomesT(ateD)}). Foram consideradas todas. Confira no passo 3.`);
+  if (r.agr.includes('a1') && r.ate.includes('t1')) r.ate = r.ate.filter(x => x !== 't1');
   if (d.prep === 'arit' && n.prep !== 'arit') { r.prep = n.prep; r.motivo = n.motivo; r.daNota.push('preponderância'); }
-  if (!d.ligacao && n.ligacao && r.itens.length > 1) r.ligacao = n.ligacao;
+  if (!d.ligacao && r.itens.length > 1) r.ligacao = n.ligacao || 'con';
   if (!d.comportamento && n.comportamento) r.comportamento = n.comportamento;
   if (!d.aplicada && n.aplicada) { r.aplicada = n.aplicada; r.aplicadas = n.aplicadas; r.penaDaNota = true; r.daNota.push('pena'); }
   return r;
@@ -494,9 +552,11 @@ $('decArq').addEventListener('change', async e => {
     const r = analisar(texto); lido = r;
     const li = (rot, val) => `<li><b>${rot}:</b> ${val}</li>`;
     window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: true, fatd: r.fatd}}));
-    if (r.fatd && $('sFatd') && !$('sFatd').value.trim()) { $('sFatd').value = r.fatd; $('sFatd').dispatchEvent(new Event('input')); }
+    /* nº do FATD e ano do caso: sempre os da decisão lida (não ficam os de um caso anterior) */
+    if ($('sFatd') && (r.fatd || $('sFatd').value === fatdAuto)) { $('sFatd').value = r.fatd || ''; fatdAuto = $('sFatd').value; $('sFatd').dispatchEvent(new Event('input')); }
+    if (r.fatd && $('sAno')) $('sAno').value = r.fatd.split('/')[1];
     if (r.absolvicao) {
-      CALC.limpar(); lido = r;
+      CALC.limpar(); CALC.semPunicao('decisão absolutória (absolvição ou arquivamento): não há punição a calcular.'); lido = r;
       $('decLista').innerHTML = [
         li('Resultado', '<b>decisão absolutória: sem punição</b>'),
         r.itens.length || r.afastados.length ? li('Itens citados', [...r.itens, ...r.afastados].sort((a, b) => a - b).map(n => 'item ' + n).join(', ')) : ''
