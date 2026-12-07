@@ -65,14 +65,25 @@ function linhaPDF(its) {
   }
   return out;
 }
+/* Agrupa os pedaços de texto em linhas pela altura (y). A camada de OCR de digitalizadores põe cada palavra numa altura
+   um pouco diferente: a tolerância é de meia altura de letra, para as palavras da mesma linha não ficarem fora de ordem. */
+function agrupaLinhas(its) {
+  const ls = [];
+  its.slice().sort((a, b) => b.y - a.y).forEach(it => {
+    const l = ls[ls.length - 1];
+    if (l && Math.abs(l.y - it.y) <= Math.max(1.5, Math.min(l.h, it.h) * 0.5)) l.its.push(it);
+    else ls.push({y: it.y, h: it.h, its: [it]});
+  });
+  return ls.map(l => l.its);
+}
 async function pdfTexto(buf) {
   const pdfjs = await carregaPdfjs();
   const doc = await pdfjs.getDocument({data: new Uint8Array(buf)}).promise;
   let txt = '';
   for (let i = 1; i <= doc.numPages; i++) {
-    const tc = await (await doc.getPage(i)).getTextContent(), linhas = new Map();
-    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push({x: it.transform[4], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str}); });
-    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += linhaPDF(its) + '\n'; });
+    const tc = await (await doc.getPage(i)).getTextContent();
+    txt += agrupaLinhas(tc.items.filter(it => it.str).map(it => ({x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str})))
+      .map(linhaPDF).join('\n') + '\n';
   }
   if (txt.replace(/\s/g, '').length < 20) throw new Error('Este PDF não tem texto: parece escaneado (é uma imagem), e a calculadora não faz leitura de imagem. Envie a decisão em Word (.docx) ou em PDF gerado pelo editor de texto.');
   return juntaLinhas(txt);
@@ -144,7 +155,7 @@ function penas(base, exigeCtx) {
     if (v && v.index > 0) { const depois = penas(base.slice(v.index), true === false); if (depois.length) return depois; }
   }
   /* "10 (dez) dias de DETENÇÃO", "pena de REPREENSÃO", "punição disciplinar de prisão", e o erro comum "REPREESÃO" */
-  const rxP = /(prisao disciplinar|pres[oa] disciplinarmente|deten[cs]ao disciplinar|detid[oa] disciplinarmente|impedimento disciplinar|impedid[oa] disciplinarmente|(?<=\bdias? de )(?:prisao|deten[cs]ao|impedimento)\b|(?<=\b(?:pena|punicao|sancao)(?: disciplinar)?(?: de| consistente em| na forma de| aplicada)?\s*[:\-–]?\s*)(?:prisao|deten[cs]ao|impedimento)\b|(?:prisao|deten[cs]ao|impedimento)(?=\s+(?:disciplinar\s+)?(?:de|por|pelo prazo de)\s+0?\d)|(?<=\bfica(?:ra)?\s+)(?:detid[oa]|pres[oa]|impedid[oa])\b|repreensao|repreesao|repreendid[oa]|advertencia|advertid[oa])/g;
+  const rxP = /(prisao disciplinar|pres[oa] disciplinarmente|deten[cs]ao disciplinar|detid[oa] disciplinarmente|impedimento disciplinar|impedid[oa] disciplinarmente|(?<=\bdias? de )(?:prisao|deten[cs]ao|impedimento)\b|(?<=\b(?:pena|punicao|sancao)(?: disciplinar)?(?: de| consistente em| na forma de| aplicada)?\s*[:\-–]?\s*)(?:prisao|deten[cs]ao|impedimento)\b|(?:prisao|deten[cs]ao|impedimento)(?=\s+(?:disciplinar\s+)?(?:de|por|pelo prazo de)\s+0?\d)|(?<=\bfica(?:ra)?\s+)(?:detid[oa]|pres[oa]|impedid[oa])\b|repreensao|repreesao|repreendid[oa]|advertencia|advertid[oa]|(?<=(?:^|[\s:;)\-–])(?:[a-e]\)\s*)?)(?:advertir|repreender)(?=\s+(?:o|a|ao)\s))/g;
   const EXT = {um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30};
   /* Todas as punições citadas no dispositivo. Ignora pedido/recurso e a descrição da faixa ("varia da repreensão à detenção").
      Os dias podem vir depois ("por 03 (três) dias", "de 3 (três) dias", "por 3 dias") ou antes ("3 (três) dias de detenção"). */
@@ -152,14 +163,16 @@ function penas(base, exigeCtx) {
   rxP.lastIndex = 0;
   while ((mp = rxP.exec(base))) {
     const antes = base.slice(Math.max(0, mp.index - 160), mp.index);
+    /* pena que a decisão deixa de aplicar ("deixando de aplicar a pena de advertência", "não cabe a detenção") */
+    if (/\b(?:deix\w+\s+de|nao|sem)\s+(?:se\s+)?(?:aplic\w*|impor|cab\w*|imput\w*)\s+(?:\w+\s+){0,4}$/.test(antes.slice(-60))) continue;
     if (/(pedido de|recurso)\s*$/.test(antes.slice(-30)) || /(varia\w*|faixa)\b[^.;:,]{0,40}$/.test(antes)
       || /(advertencia|repreensao|impedimento disciplinar|deten[cs]ao disciplinar)\s+(?:a|ate a?)\s*$/.test(antes)) continue;
     /* busca na nota inteira: só a pena que está sendo aplicada, nunca punição anterior citada */
     const frase = antes.slice(-140).split(/[.;]\s/).pop();
-    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic/.test(frase)
-      && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra/)))) continue;
+    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic|\bassentamentos\b|folha de alteracoes|ficha disciplinar|\bconsta(?:m|va)?\b[^.;]{0,40}\b(?:pena|punic)|\bpossu\w+\b[^.;]{0,30}\b(?:pena|punic)/.test(frase)
+      && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra|assentamentos|folha de alteracoes|ficha disciplinar|\bconsta|\bpossu/)))) continue;
     /* pena seguida da data em que foi aplicada ("detenção, em 27 jul. 11", "prisão em 10/03/2019"): punição antiga do histórico */
-    if (/^\W{0,3}[^.;]{0,15}?(?<!contar |partir )\b(?:em|de)\s+\d{1,2}(?:\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}|\s+(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*\.?\s*(?:de\s+)?\d{2,4})/.test(base.slice(mp.index + mp[1].length, mp.index + mp[1].length + 50))) continue;
+    if (/^\W{0,3}[^.;]{0,40}?(?<!contar |partir |prazo )\b(?:em|de|no dia|na data de)\s+\d{1,2}(?:\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}|\s+(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*\.?\s*(?:de\s+)?\d{2,4})/.test(base.slice(mp.index + mp[1].length, mp.index + mp[1].length + 80))) continue;
     if (exigeCtx && (!/\b(aplic\w*|decid\w*|resolv\w*|impon\w*|impost\w*|punid[oa]s?|punir|puno|pena|punicao|sancao)\b/.test(frase)
       || /\b(anterior\w*|reincid\w*|ficha|registrad\w*|ja foi punid|fatd n)/.test(frase))) continue;
     const w = mp[1], tipo = /pris|pres/.test(w) ? 'pri' : /deten|detid/.test(w) ? 'det' : /imped/.test(w) ? 'imp' : /repre/.test(w) ? 'rep' : 'adv';
@@ -197,7 +210,12 @@ function achata(texto) {
     const pal = ls.reduce((a, l) => a + l.trim().split(/\s+/).length, 0) / ls.length;
     if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ');
   }
-  return texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\([A-Za-zÀ-ÿ"“])/g, '$1 ').replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
+  /* quebra de linha dentro da descrição de um item entre parênteses ("9 (Deixar de cumprir ...\n... da classe) 40 (...)") */
+  for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\([A-Za-zÀ-ÿ"“][^()\n]{0,400})\n(?=[^()]{0,400}\))/g, '$1 '); }
+  texto = texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\([A-Za-zÀ-ÿ"“])/g, '$1 ');
+  /* pontuação dentro da descrição do item entre parênteses não fecha a frase (a lista de itens continua depois) */
+  texto = texto.replace(/(\b\d{1,3}\s*\()([A-Za-zÀ-ÿ"“][^()]{2,400})(\))/g, (m, a, b, c) => a + b.replace(/[.;:](?=\s|$)/g, ',').replace(/\s*\n\s*/g, ' ') + c);
+  return texto.replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
 }
 function analisar(texto, ent, ehNota) {
   ent = ent || (typeof ENT !== 'undefined' ? ENT : null) || (typeof window !== 'undefined' && window.SYSPAD_CALC ? window.SYSPAD_CALC.ENT : null);
@@ -222,10 +240,13 @@ function analisar(texto, ent, ehNota) {
       for (const m of citacoesItens(cl)) {
         const depois = cl.slice(m.fim, m.fim + 40);
         if (/^\s*(?:,\s*)?(?:d[oa]s?\s+)?(?:art|§|inciso|al[ií]nea|parte|documento|despacho|relat|boletim|of[ií]cio|memorando|requerimento|termo|portaria|lei|decreto|edital|nota)/i.test(depois) && !/^\s*(?:,\s*)?(?:d[oa]s?\s+)?anexo/i.test(depois)) continue;
+        /* "item 2 desta decisão", "item 3 acima": item do próprio documento, não do Anexo I */
+        if (/^\s*(?:,\s*)?(?:dest[ae]|dess[ae]|daquel[ae]|da presente|do presente|acima|abaixo|supra|anterior|seguinte|precedente|retro)\b/i.test(depois)) continue;
+        const ctxAnexo = /anexo|\brde\b|regulamento|transgress/.test(norm(cl.slice(Math.max(0, m.index - 150), m.fim + 80)));
         const s = polaridade(cl, m.index, m.fim);
         for (const k of numeros(m.lista)) {
           const v = score.get(k) || {pos: 0, neg: 0, vistos: 0};
-          v.vistos++; if (s > 0) v.pos += pesoPos; if (s < 0) v.neg += pesoNeg;
+          v.vistos++; if (s > 0) v.pos += pesoPos; if (s < 0) v.neg += pesoNeg; if (ctxAnexo) v.anexo = true;
           score.set(k, v);
         }
       }
@@ -238,7 +259,7 @@ function analisar(texto, ent, ehNota) {
   /* Esses itens listados só completam a leitura: os do corpo (portaria, imputação, transcrição da acusação) só contam
      se a decisão não cita nenhum item reconhecido do jeito comum ("item 40", "itens 7, 9 e 40"). Na Nota de Punição, a lista
      discriminada é a das transgressões punidas, e conta sempre. */
-  const temExplicito = [...score.values()].some(v => v.pos > v.neg);
+  const temExplicito = [...score.values()].some(v => v.pos > v.neg && v.anexo); // item solto, sem Anexo/RDE/transgressão por perto, não derruba a leitura da lista
   if (LISTA_ENT.length) for (const [txt, pp, pn] of (temExplicito && !ehNota ? [[concl, 3, 3]] : [[corpo, 1, 2], [concl, 3, 3]])) {
     const nt = norm(txt); let fimLista = -1, sgLista = 0;
     for (const m of nt.matchAll(/(?:^|[\s(;:])0*(\d{1,3})\s*(?:\.|\)|-|–|—)\s+(?=([a-z][^\n]{12,60}))/g)) {
@@ -272,8 +293,9 @@ function analisar(texto, ent, ehNota) {
   /* tamanho */
   const rxT = /(natureza|classificad\w*(?:\s+como)?|classific\w*\s+(?:a\s+)?transgress\w*\s+como(?:\s+de\s+natureza)?)\s*[:\-]?\s*(?:de\s+natureza\s+)?["“]?(leve|media|grave)\b/g;
   const achaT = s => { let m, u = null; const g = new RegExp(rxT.source, 'g'); while ((m = g.exec(norm(s)))) u = m[2]; return u; };
-  const rxT2 = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?(leve|media|grave)\b/;
-  r.tamanho = achaT(concl) || (rxT2.exec(norm(concl)) || [])[1] || achaT(corpo) || null;
+  const rxT2 = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?["“']?(leve|media|grave)\b/;
+  r.tamanho = achaT(concl) || (rxT2.exec(norm(concl)) || [])[1] || achaT(corpo)
+    || (/transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?["“'](leve|media|grave)["”']/.exec(norm(corpo)) || [])[1] || null; // transgressão disciplinar “leve”
   /* tamanho por item: só quando a mesma frase cita um único item e um único tamanho (a conclusão prevalece) */
   r.tamanhos = {};
   const rxTI = /(?:natureza|classificad\w*(?:\s+como)?(?:\s+de\s+natureza)?|classific\w*\s+(?:a\s+)?transgress\w*\s+como(?:\s+de\s+natureza)?)\s*[:\-]?\s*["“]?(leve|media|grave)\b/g;
@@ -485,7 +507,9 @@ function analisar(texto, ent, ehNota) {
   const baseArq = base.replace(/\barquiv(?:e|em)-se\b[^.;\n]{0,80}?\b(?:n[ao]s?|em)\s+(?:sub)?se[cç]|\barquiv(?:e|em)-se\b[^.;\n]{0,60}\b(?:cartorio|pasta|arquivo|p\/1|b\/1|s\/1|s1|secretaria|pessoal|prontuario|assentamentos)/g, ' ');
   const punitivo = /\b(?:pun(?:o|ir|indo|ido|ida)|aplic(?:o|ar|ando)|conden\w*|advert\w*|repreen\w*|deten\w*|detid[oa]|pris(?:ao|oes)|pres[oa]\b|imped\w*)/.test(base.replace(/\b(?:deix\w+ de|nao|sem|nenhuma?)\s+(?:se\s+)?(?:aplic\w*|pun\w*)(?:\s+(?:a\s+|qualquer\s+)?(?:pena|punicao|sancao)\w*)?/g, ' '));
   const absol = /\b(absolv(?:o|er|id[oa]s?|e-se|endo)|nao (?:restou|restaram|ficou|ficaram) (?:caracterizad|configurad|comprovad)\w*|julg(?:ar|o|a-se|ando)\s+improcedentes?)\b/.test(base)
-    || (/\barquiv(?:amento|o o|e-se|em-se|ar o)\b/.test(baseArq) && !punitivo);
+    || (/\barquiv(?:amento|o o|e-se|em-se|ar o)\b/.test(baseArq) && !punitivo)
+    /* arquivamento do próprio processo ou decisão de não punir: vale mesmo que o texto cite penas (faixa, pedido, histórico) */
+    || /\barquivamento\s+d[oae]s?\s+(?:present\w+\s+|referid\w+\s+|respectiv\w+\s+|mencionad\w+\s+)?(?:fatd|feito|processo|procedimento|formulario|autos|apuracao)|\b(?:deix\w+|deixo)\s+de\s+(?:imputar|punir|aplicar\s+(?:qualquer\s+)?(?:pena|punicao|sancao))|\bisent[oa]s?\s+de\s+(?:pena|punicao|responsabilidade)|\bdetermin\w*\s+o\s+arquivamento\b/.test(baseArq);
   const proced = /\bjulg(?:ar|o|a-se|ando)\s+(?:parcialmente\s+)?procedentes?\b|\b(?<!im)procedentes?\s+em parte\b/.test(base);
   r.absolvicao = absol && !aps.length && !proced;
   r.apartado = !aps.length && /\b(em apartado|em separado|nota de punicao)\b/.test(base);
