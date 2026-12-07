@@ -6,7 +6,7 @@
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROM = {I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10};
 const NEG = /(afast|nao\s+(?:se\s+)?(?:sao|e|foi|foram|ficou|ficaram|restou|restaram|reconhec|configur|caracteriz|identific|prov|incide|ha\b|houve|se aplica|correspond)|absolv|improced|insubsist|arquiv|exclu[ií]|descaracteriz|rejeit)/;
-const POS = /(reconhecendo|incorr|incidi(?:u|ndo|r)\b|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
+const POS = /(reconhecendo|conden[oa]\w*|incorr|cometeu|cometid[oa]|praticou|praticad[oa]|incidi(?:u|ndo|r)\b|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
 
 /* ---------- pdf.js: cópia local (vendor/), com o CDN como reserva ---------- */
 async function carregaPdfjs() {
@@ -85,10 +85,11 @@ function juntaLinhas(txt) {
   let out = '';
   ls.forEach((l, i) => {
     const prox = ls[i + 1] || '';
-    const fecha = /[.;:!?]["”)]?$/.test(l) && !FIM_ABREV.test(l);
+    const fecha = /[.;:!?]["”)]?$/.test(l) && !FIM_ABREV.test(l) && !/\.\.\.\)?$|…\)?$/.test(l);
     const abre = /^\s*(?:[a-z]\)|\d{1,2}\.\s|[IVX]{1,4}\s*[–-]\s)/.test(prox);
     if (/-$/.test(l) && /^\s*[a-zà-ú]/.test(prox) && !/\s-$/.test(l)) { out += l; return; } // palavra hifenizada
-    out += l + (fecha || abre || !prox ? '\n' : ' ');
+    const segue = /;$/.test(l) && (/^\s*[a-zà-ú]/.test(prox) || /^\s*(?:incisos?|al[ií]neas?|letras?)\b/i.test(prox)) && !abre; // "inciso II;" + "inciso VI ...": a enumeração continua
+    out += l + ((fecha && !segue) || abre || !prox ? '\n' : ' ');
   });
   return out;
 }
@@ -118,15 +119,21 @@ function citacoesItens(cl) {
 function romanos(lista) { return (lista.match(/\b(?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b/g) || []).map(r => ROM[r]); }
 function polaridade(cl, ini, fim) {
   const n = norm(cl); let melhor = null;
+  /* verbo depois da citação que já tem o seu próprio item logo em seguida ("... quanto ao item 52 e o condeno pelo item 40"):
+     vale para esse outro item, não para o atual */
+  const outras = citacoesItens(cl).map(c => c.index).filter(i => i >= fim);
+  const temObjeto = e => outras.some(i => i >= e && i - e <= 40);
   const busca = (rx, sinal) => { const g = new RegExp(rx.source, 'g'); let m; while ((m = g.exec(n))) {
     const d = m.index + m[0].length <= ini ? ini - (m.index + m[0].length) : m.index >= fim ? (m.index - fim) * 1.5 : 0;
     if (m.index >= fim && /julg\w*\s+(?:parcialmente\s+)?$/.test(n.slice(Math.max(0, m.index - 25), m.index))) continue; // "julgar (im)procedente" vale para o que vem depois
+    if (m.index >= fim && temObjeto(m.index + m[0].length)) continue;
     if (d <= 160 && (!melhor || d < melhor.d)) melhor = {d, sinal}; } };
   busca(NEG, -1);
   { const g = new RegExp(POS.source, 'g'); let m; while ((m = g.exec(n))) {
     const neg = /\bnao\b/.test(n.slice(Math.max(0, m.index - 25), m.index));
     const d = m.index + m[0].length <= ini ? ini - (m.index + m[0].length) : m.index >= fim ? (m.index - fim) * 1.5 : 0;
     if (m.index >= fim && /julg\w*\s+(?:parcialmente\s+)?$/.test(n.slice(Math.max(0, m.index - 25), m.index))) continue;
+    if (m.index >= fim && temObjeto(m.index + m[0].length)) continue;
     if (d <= 160 && (!melhor || d < melhor.d)) melhor = {d, sinal: neg ? -1 : 1}; } }
   return melhor ? melhor.sinal : 0;
 }
@@ -149,7 +156,10 @@ function penas(base, exigeCtx) {
       || /(advertencia|repreensao|impedimento disciplinar|deten[cs]ao disciplinar)\s+(?:a|ate a?)\s*$/.test(antes)) continue;
     /* busca na nota inteira: só a pena que está sendo aplicada, nunca punição anterior citada */
     const frase = antes.slice(-140).split(/[.;]\s/).pop();
-    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)/.test(frase)) continue;
+    if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic/.test(frase)
+      && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra/)))) continue;
+    /* pena seguida da data em que foi aplicada ("detenção, em 27 jul. 11", "prisão em 10/03/2019"): punição antiga do histórico */
+    if (/^\W{0,3}[^.;]{0,15}?(?<!contar |partir )\b(?:em|de)\s+\d{1,2}(?:\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}|\s+(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*\.?\s*(?:de\s+)?\d{2,4})/.test(base.slice(mp.index + mp[1].length, mp.index + mp[1].length + 50))) continue;
     if (exigeCtx && (!/\b(aplic\w*|decid\w*|resolv\w*|impon\w*|impost\w*|punid[oa]s?|punir|puno|pena|punicao|sancao)\b/.test(frase)
       || /\b(anterior\w*|reincid\w*|ficha|registrad\w*|ja foi punid|fatd n)/.test(frase))) continue;
     const w = mp[1], tipo = /pris|pres/.test(w) ? 'pri' : /deten|detid/.test(w) ? 'det' : /imped/.test(w) ? 'imp' : /repre/.test(w) ? 'rep' : 'adv';
@@ -178,12 +188,25 @@ function juntaAcentos(s) {
     (m, a, meio, b) => a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçÃÕÇ]$/.test(meio) && PAR.test(b) ? ' ' + b : b))
     .replace(/(^|[^A-Za-zÀ-ÿ])([B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]) ([éÉ]) ([A-Za-z]{2,})/g, '$1$2$3$4');
 }
+/* Texto com uma ou duas palavras por linha (camada de OCR de digitalizadores, como o CamScanner): as quebras viram espaço,
+   menos depois de pontuação seguida de maiúscula (fim de frase). Também junta a lista de itens quebrada antes da descrição
+   entre parênteses ("..., 9\n(Deixar de ...)") e a linha que termina em vírgula seguida de número ("itens 7,\n9 e 40"). */
+function achata(texto) {
+  const ls = texto.split('\n').filter(l => l.trim());
+  if (ls.length >= 15) {
+    const pal = ls.reduce((a, l) => a + l.trim().split(/\s+/).length, 0) / ls.length;
+    if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ');
+  }
+  return texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\([A-Za-zÀ-ÿ"“])/g, '$1 ').replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
+}
 function analisar(texto, ent, ehNota) {
   ent = ent || (typeof ENT !== 'undefined' ? ENT : null) || (typeof window !== 'undefined' && window.SYSPAD_CALC ? window.SYSPAD_CALC.ENT : null);
+  texto = achata(String(texto));
   const t = juntaAcentos(texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' ')).replace(/\bartigos?\s+(?=\d)/gi, 'art. ')
     /* leitura óptica (OCR) troca o I por l: "art. 20, li" = II, "Ill" = III, só logo depois de art. 19/20 ou de "inciso" */
     .replace(/((?:art\.?\s*(?:19|20)\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?|\bincisos?\s+))(lll|Ill|IIl|IlI|lII|li|Il|lI|ll)\b/g, (m, a, r) => a + r.replace(/[li]/g, 'I'));
-  const T = norm(t);
+  const T = norm(t).replace(/\bnao (ha|houve|existem|incidem|se verificam) (circunstancias )?(atenuantes?|agravantes?) (?:nem|ou|e) (?:circunstancias )?(atenuantes?|agravantes?)/g, "nao $1 $3; nao $1 $4")
+    .replace(/\bsem (?:circunstancias )?(atenuantes|agravantes),? (?:nem|ou|e) (?:circunstancias )?(atenuantes|agravantes)/g, 'sem $1; sem $2');
   let ic = -1; const rc = /\b(conclusao|decido\s*:|resolvo\s*:|ante o exposto|diante do exposto|isto posto|posto isso|pelo exposto|(?:em )?face (?:a|ao) exposto)/g; let mm;
   while ((mm = rc.exec(T))) ic = mm.index;
   if (ic < 0) { const rf = /\b(decido|resolvo|dispositivo)\b/g; while ((mm = rf.exec(T))) ic = mm.index; }
@@ -217,15 +240,25 @@ function analisar(texto, ent, ehNota) {
      discriminada é a das transgressões punidas, e conta sempre. */
   const temExplicito = [...score.values()].some(v => v.pos > v.neg);
   if (LISTA_ENT.length) for (const [txt, pp, pn] of (temExplicito && !ehNota ? [[concl, 3, 3]] : [[corpo, 1, 2], [concl, 3, 3]])) {
-    const nt = norm(txt);
+    const nt = norm(txt); let fimLista = -1, sgLista = 0;
     for (const m of nt.matchAll(/(?:^|[\s(;:])0*(\d{1,3})\s*(?:\.|\)|-|–|—)\s+(?=([a-z][^\n]{12,60}))/g)) {
       const k = Number(m[1]); if (k < 1 || k > 113) continue;
       const e = LISTA_ENT.find(x => x.n === k); if (!e) continue;
       const ini = norm(e.t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 4).join(' ');
       const aqui = m[2].replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
       if (ini.length < 8 || !aqui.startsWith(ini)) continue;
-      const jan = nt.slice(Math.max(0, m.index - 200), m.index + m[0].length);
-      const sg = /em tese|in thesi/.test(jan.slice(-260)) ? 0 : polaridade(jan, jan.length - m[0].length, jan.length);
+      /* itens seguidos de uma mesma lista: o sinal é o do primeiro (o texto de um item, como "rejeitado", não vale para o seguinte) */
+      const pos = m.index + m[0].search(/\d/), ini0 = nt.lastIndexOf('\n', pos) + 1;
+      let sg;
+      if (fimLista >= 0 && ini0 - fimLista <= 2) sg = sgLista;
+      else {
+        const jan = nt.slice(Math.max(0, m.index - 200), m.index + m[0].length);
+        const it = Math.max(jan.lastIndexOf('em tese'), jan.lastIndexOf('in thesi'));
+        /* "em tese" antes da lista, sem verbo de reconhecimento depois dele: a lista é transcrição da imputação */
+        sg = it >= 0 && !POS.test(jan.slice(it, jan.length - m[0].length)) ? 'tese' : polaridade(jan, jan.length - m[0].length, jan.length);
+      }
+      const fimL = nt.indexOf('\n', pos); fimLista = fimL < 0 ? nt.length : fimL; sgLista = sg;
+      if (sg === 'tese') continue; // transcrição que segue uma citação "em tese"/"in thesi": não é item reconhecido
       const v = score.get(k) || {pos: 0, neg: 0, vistos: 0};
       v.vistos++; if (sg < 0) v.neg += pn; else v.pos += pp;
       score.set(k, v);
@@ -288,27 +321,48 @@ function analisar(texto, ent, ehNota) {
   }
 
   /* agravantes e atenuantes */
-  const AGR_N = [['a1', /mau comportamento/], ['a2', /pratica simultanea|conexao de duas ou mais/], ['a3', /reincid/], ['a4', /conluio/], ['a5', /abus\w* de (?:sua )?autoridade/],
-    ['a6', /durante (?:o|a execucao do) servico|estar de servico|em servico\b/], ['a7', /presenca de subordinad/], ['a8', /premedit/], ['a9', /presenca da tropa|presenca de tropa/], ['a10', /presenca de publico|presenca do publico|em publico/]];
+  const AGR_N = [['a1', /mau comportamento/], ['a2', /pratica simultanea|conexao de duas ou mais/], ['a3', /reincid/], ['a4', /conluio/], ['a5', /abus\w*(?:\s+o\s+transgressor)?\s+d[ae]\s+(?:sua\s+)?autoridade/],
+    ['a6', /durante (?:o|a execucao d[oe]) servico|estar de servico|em servico\b/], ['a7', /presenca de subordinad/], ['a8', /premedit/], ['a9', /presenca da tropa|presenca de tropa/], ['a10', /presenca de publico|presenca do publico|em publico/]];
   const ATE_N = [['t1', /bom comportamento|comportamento (?:bom|otimo|excepcional)/], ['t2', /relevancia de servicos|servicos relevantes|servicos prestados/], ['t3', /evitar mal maior/], ['t4', /defesa propria|defesa de direitos|defesa de seus direitos/], ['t5', /falta de pratica|pouca pratica/]];
   const VI = {a: 'a6', b: 'a7', c: 'a8', d: 'a9', e: 'a10'};
   const pos = {agr: new Set(), ate: new Set()}, neg = {agr: new Set(), ate: new Set()};
   /* Listas de circunstâncias em linhas separadas ("São circunstâncias atenuantes:" / "1 - Bom Comportamento"): as linhas da lista
      entram no mesmo bloco do título. Só entram linhas cujo texto é o de uma circunstância do tipo do título (ou um título de inciso
      terminado em ":" e alíneas "a)"), para não puxar parágrafos vizinhos. Lista com todas as circunstâncias é transcrição do artigo. */
-  const linhas = t.split(/\n+/), blocos = [];
+  /* cada título de lista ("São circunstâncias agravantes:") começa uma linha, mesmo quando o texto veio numa linha só */
+  const linhas = t.split(/\n+/).flatMap(l => l.split(/(?<=[.;])\s+(?=[^.;:\n]{0,40}\b(?:agravantes?|atenuantes?)\b[^.;:\n]{0,60}:)/i)), blocos = [];
   let semAgrLista = false;
   for (let i = 0; i < linhas.length; i++) {
-    const nb = norm(linhas[i]);
-    const ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
+    let nb = norm(linhas[i]);
+    let ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
+    /* linha que traz outras frases antes do título da lista ("Não há atenuantes. São circunstâncias agravantes: III - ..."):
+       o tipo é o da frase do título, e as frases anteriores seguem como texto comum */
+    const mTit = /(agravantes?|atenuantes?)\b[^.;]{0,60}:/i.exec(linhas[i]);
+    if (mTit && ehA && ehT) {
+      const ini = Math.max(linhas[i].lastIndexOf('.', mTit.index), linhas[i].lastIndexOf(';', mTit.index)) + 1;
+      const tit = norm(linhas[i].slice(ini, mTit.index + mTit[0].length));
+      if (ini > 0 && /agravante/.test(tit) !== /atenuante/.test(tit)) {
+        blocos.push({txt: linhas[i].slice(0, ini)}); linhas[i] = linhas[i].slice(ini); nb = norm(linhas[i]);
+        ehA = /agravantes?\b/.test(nb); ehT = /atenuantes?\b/.test(nb);
+      }
+    }
     if (ehA !== ehT && /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb)) {
       const RX = ehA ? AGR_N : ATE_N, jun = [linhas[i]]; let achou = 0, j = i + 1;
       if (j < linhas.length && /^\s*(?:\d{1,2}\s*[-–).]\s*)?(?:nao ha|nao houve|nao constam?|nenhuma|inexist|nao se verifica)/.test(norm(linhas[j]))) { if (ehA) semAgrLista = true; blocos.push({txt: linhas[i] + ' ' + linhas[j]}); i = j; continue; }
       for (; j < linhas.length && j <= i + 10; j++) {
         const nl = norm(linhas[j]).trim(), corpoL = nl.replace(/^(?:\d{1,2}|[ivx]{1,4}|[a-e])\s*[-–—).]\s*/, '');
-        if (/agravante|atenuante|\b(?:fica|decido|aplic|classific|puni)/.test(nl)) break;
+        if (/agravante|atenuante/.test(nl)) break;
+        /* número do inciso que não corresponde ao texto ("V - ter praticado a transgressão: a) durante..." é o VI, a): vale o texto */
+        const nr = /^([ivx]{1,4})\s*[-–—).]/.exec(nl);
+        if (nr && ROM[nr[1].toUpperCase()]) {
+          const k = ROM[nr[1].toUpperCase()], ids = RX.filter(([, rx]) => rx.test(corpoL.slice(0, 80))).map(([id]) => id);
+          const certo = ehA ? (k === 6 ? /^a(?:[6-9]|10)$/ : new RegExp('^a' + k + '$')) : new RegExp('^t' + k + '$');
+          if ((ids.length && !ids.some(id => certo.test(id))) || (ehA && k !== 6 && /praticado a transgressao/.test(corpoL)))
+            r.avisos.push(`A lista de ${ehA ? 'agravantes' : 'atenuantes'} numera como inciso ${nr[1].toUpperCase()} um texto de outro inciso ("${linhas[j].trim().slice(0, 60)}"). Segui o texto. Confira no passo 3.`);
+        }
         if (RX.some(([, rx]) => rx.test(corpoL.slice(0, 80)))) { achou++; jun.push(linhas[j]); continue; }
-        if (/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]\s*[^:]{3,60}:\s*$/.test(nl) || /^[a-e]\s*\)/.test(nl)) { jun.push(linhas[j]); continue; }
+        if (/\b(?:fica|decido|aplic|classific|puni)/.test(nl)) break;
+        if (/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]\s*[^:]{3,60}:/.test(nl) || /^[a-e]\s*\)/.test(nl)) { jun.push(linhas[j]); if (RX.some(([, rx]) => rx.test(nl))) achou++; continue; }
         break;
       }
       if (achou >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); i = j - 1; continue; }
@@ -321,32 +375,45 @@ function analisar(texto, ent, ehNota) {
     }
     blocos.push({txt: linhas[i]});
   }
-  for (const {txt: par, lista} of blocos) {
+  for (const {txt: par0, lista} of blocos) {
+    const par = par0.replace(/;\s*(?=incisos?\b)/gi, ', '); // "art. 20, inciso III; inciso V"
     const P = norm(par);
     const temA = /agravante|art\.?\s*20\b/.test(P), temT = /atenuante|art\.?\s*19\b/.test(P);
     if (!temA && !temT) continue;
-    for (const cl of clausulas(par)) {
-      const n = norm(cl), negada = /\bnao\s+(?:se\s+)?(?:reconhec|incide|ha\b|houve|se aplica|configur|caracteriz|possui|existe|existem|vislumbr|verific|constam?\b|estao presentes|esta presente|incidem)|\bnenhuma (?:circunstancia )?(?:agravante|atenuante)|\binexist|\bausen[ct]|afast|deixa de (?:se\s+)?reconhecer|rejeit/.test(n);
+    /* "reconheço a atenuante do art. 19, I, mas não a do inciso II": a parte depois de "mas/porém/todavia/contudo/entretanto"
+       tem polaridade própria; se não diz o tipo (agravante/atenuante), herda o da parte anterior */
+    const cls = clausulas(par).flatMap(c => c.split(/,?\s+(?=(?:mas|por[eé]m|todavia|contudo|entretanto)\b)/i));
+    let tipoAnt = null;
+    for (let ci = 0; ci < cls.length; ci++) {
+      const cl = cls[ci], seg = norm(cls.slice(ci + 1).join(' ')).trim();
+      /* pedido da defesa que a autoridade rejeita na cláusula seguinte ("..., o que não se acolhe") */
+      const rejeitadaDepois = /^[\s,;]*(?:o que|o qual|pedido que|tese que)\s+(?:nao\s+(?:se\s+)?(?:acolh|procede|merece|prospera|reconhe)|se\s+(?:rejeita|indefere)|(?:rejeito|indefiro))/.test(seg);
+      const n = norm(cl), negada = rejeitadaDepois || /^(?:mas|porem|todavia|contudo|entretanto)\s+(?:nao|sem|afast|rejeit|deixo)\b/.test(n) || /\bnao\s+(?:se\s+)?(?:reconhec|incide|ha\b|houve|se aplica|configur|caracteriz|possui|existe|existem|vislumbr|verific|constam?\b|estao presentes|esta presente|incidem)|\bnenhuma (?:circunstancia )?(?:agravante|atenuante)|\binexist|\bausen[ct]|afast|deixa de (?:se\s+)?reconhecer|rejeit|nao\s+(?:se\s+)?acolh|indefir/.test(n);
       const alvo = negada ? neg : pos;
       /* incisos citados sem o artigo ao lado ("agravantes do inciso II e III", "inciso VI, alíneas a e b"): valem para o tipo
          citado na frase, se a frase fala só de agravantes (art. 20) ou só de atenuantes (art. 19). Inciso de outro artigo não conta. */
-      const fA = /agravante|art\.?\s*20\b/.test(n), fT = /atenuante|art\.?\s*19\b/.test(n);
-      if (fA !== fT) for (const m of cl.matchAll(/\b(?:incisos?|inc\.)\s*((?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b(?:\s*(?:,\s*e|,|e)\s*(?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b)*)((?:\s*,?\s*(?:d?[ao]s?\s+)?al[ií]neas?\s*(?:["“(]?[a-e]["”)]?(?:\s*(?:,\s*e|,|e)\s*)?)+)?)/gi)) {
+      let fA = /agravante|art\.?\s*20\b/.test(n), fT = /atenuante|art\.?\s*19\b/.test(n);
+      if (!fA && !fT && tipoAnt && /^(?:mas|por[eé]m|todavia|contudo|entretanto)\b/.test(n)) { fA = tipoAnt === 'A'; fT = tipoAnt === 'T'; }
+      tipoAnt = fA !== fT ? (fA ? 'A' : 'T') : null;
+      if (fA !== fT) for (const m of cl.matchAll(/\b(?:incisos?|inc\.)\s*((?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b(?:\s*(?:,\s*e|,|e)\s*(?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b)*)((?:\s*,?\s*(?:d?[ao]s?\s+)?(?:al[ií]neas?|letras?)\s*(?:["“'(]?[a-e]\b["”')]?(?:\s*(?:,\s*e|,|e)\s*)?)+)?)/gi)) {
         const antes = norm(cl.slice(Math.max(0, m.index - 25), m.index)), depois = norm(cl.slice(m.index + m[0].length, m.index + m[0].length + 25));
         const artAntes = /art\.?\s*(\d+)\s*,?\s*(?:§\s*\d+\S*\s*,?\s*)?$/.exec(antes), artDep = /^\s*,?\s*(?:d[oa]\s+)?art\.?\s*(\d+)/.exec(depois);
         const art = artAntes ? artAntes[1] : artDep ? artDep[1] : null;
         if (art && art !== (fA ? '20' : '19')) continue;
-        const al = m[2].replace(/al[ií]neas?/gi, ''), q = [...al.matchAll(/["“(]\s*([a-e])\s*["”)]/g)].map(x => x[1]);
-        const rs = romanos(m[1]), letras = q.length ? q : al.split(/,|\s+e\s+/).map(x => x.trim()).filter(x => /^[a-e]$/.test(x));
+        const al = m[2].replace(/al[ií]neas?|letras?/gi, ''), q = [...al.matchAll(/["“'(]\s*([a-e])\s*["”')]/gi)].map(x => x[1].toLowerCase());
+        const rs = romanos(m[1].toUpperCase()), letras = (q.length ? q : al.split(/,|\s+e\s+/i).map(x => x.trim()).filter(x => /^[a-e]$/i.test(x))).map(x => x.toLowerCase());
         if (fA) rs.forEach(k => { if (k >= 1 && k <= 5) alvo.agr.add('a' + k); if (k === 6) letras.forEach(l => alvo.agr.add(VI[l])); });
         else rs.forEach(k => { if (k >= 1 && k <= 5) alvo.ate.add('t' + k); });
       }
       if (temA || /agravante|art\.?\s*20\b/.test(n)) {
-        for (const m of cl.matchAll(/art\.?\s*20\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?([^;.)]{0,70})/gi)) {
+        for (const m of cl.matchAll(/art\.?\s*20\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?((?:[^;.)]|;(?=\s*inc)){0,90})/gi)) {
           let ult = 0;
-          for (const tk of m[1].matchAll(/\b(VIII|VII|VI|IV|IX|V|III|II|I|X)\b(?:\s*,\s*([a-e])\b)?|al[ií]nea\s*["“]?([a-e])\b|["“(]([a-e])["”)]/g)) {
-            if (tk[1]) { ult = ROM[tk[1]]; if (ult >= 1 && ult <= 5) alvo.agr.add('a' + ult); if (ult === 6 && tk[2]) alvo.agr.add(VI[tk[2]]); }
-            else { const l = tk[3] || tk[4]; if (l && ult === 6) alvo.agr.add(VI[l]); }
+          for (const tk of m[1].matchAll(/\b(VIII|VII|VI|IV|IX|V|III|II|I|X)\b(?:\s*,\s*([a-eA-E])\b)?|(?:al[ií]neas?|letras?)\s*["“']?([a-eA-E])\b["”']?((?:\s*(?:,\s*e|,|\se)\s*["“']?[a-eA-E]\b(?!\s+(?:inc|al[ií]n|art|letra))["”']?)*)|["“'(]([a-eA-E])["”')]/gi)) {
+            if (tk[1]) { ult = ROM[tk[1].toUpperCase()]; if (ult >= 1 && ult <= 5) alvo.agr.add('a' + ult); if (ult === 6 && tk[2]) alvo.agr.add(VI[tk[2].toLowerCase()]); }
+            else {
+              const ls = [tk[3] || tk[5], ...[...(tk[4] || '').matchAll(/["“']?([a-eA-E])\b(?!\s+(?:inc|al[ií]n|art|letra))/g)].map(x => x[1]).filter((x, k, a) => !/^e$/i.test(x) || k === a.length - 1)];
+              if (ult === 6) ls.filter(Boolean).forEach(l => alvo.agr.add(VI[l.toLowerCase()]));
+            }
           }
         }
         for (const m of cl.matchAll(/(?:incisos?|itens?|agravantes?)\s+((?:VIII|VII|VI|IV|IX|V|III|II|I|X)(?:\s*(?:,|e)\s*(?:VIII|VII|VI|IV|IX|V|III|II|I|X))*)\s*,?\s*(?:d[oa]\s+)?art\.?\s*20\b/gi)) romanos(m[1]).forEach(k => { if (k >= 1 && k <= 5) alvo.agr.add('a' + k); });
@@ -369,6 +436,19 @@ function analisar(texto, ent, ehNota) {
   r.ate = [...pos.ate].filter(x => !neg.ate.has(x)).sort((a, b) => +a.slice(1) - +b.slice(1));
   if (r.semAgr && r.agr.length) r.semAgr = false; // nega só algumas: vale o que foi reconhecido
   if (r.agr.includes('a1') && r.ate.includes('t1')) r.ate = r.ate.filter(x => x !== 't1');
+  /* leitura incompleta: o texto fala em atenuante/agravante, mas nenhuma foi identificada e nenhuma foi negada */
+  const NEGA = tipo => new RegExp(`\\b(?:nao\\s+(?:ha|houve|possui|existem?|incidem?|constam?|se verificam?|se vislumbram?|foram (?:verificadas|reconhecidas|identificadas)|se reconhecem?|se acolhe)\\s+(?:quaisquer\\s+|nenhuma\\s+|outras\\s+)?(?:circunstancias?\\s+)?${tipo}s?|sem\\s+(?:circunstancias?\\s+)?${tipo}s|nenhuma\\s+(?:circunstancia\\s+)?${tipo}|inexist\\w*\\s+(?:de\\s+)?(?:circunstancias?\\s+)?${tipo}s?|ausen\\w*\\s+(?:de\\s+)?(?:circunstancias?\\s+)?${tipo}s?)`);
+  const falaAte = /\batenuantes?\b|\bart\.?\s*19\b/.test(T), falaAgr = /\bagravantes?\b|\bart\.?\s*20\b/.test(T);
+  if (falaAte && !r.ate.length && !r.avisos.some(a => /lista de atenuantes parece transcrever/.test(a)) && !NEGA('atenuante').test(T)) r.avisos.push('O texto fala em atenuante (art. 19 do RDE), mas não identifiquei qual inciso foi reconhecido. Confira e marque no passo 3.');
+  /* "sendo reincidente" sem citar a agravante: avisa (não marca sozinho) */
+  if (!r.agr.includes('a3')) for (const m of T.matchAll(/reincid\w*/g)) {
+    const jan = T.slice(Math.max(0, m.index - 70), m.index + 40);
+    if (/\b(?:nao|sem|afast\w*|cancelad\w*|inexist\w*|primari\w*|deixo de|rejeit\w*)\b/.test(jan)) continue;
+    if (/em tese|in thesi|alega|pede|requer/.test(jan)) continue;
+    if (/(?:^|[\s;:])(?:[ivx]{1,4}|\d{1,2})\s*[-–—)]\s*(?:a\s+)?$/.test(T.slice(Math.max(0, m.index - 12), m.index))) continue; // transcrição do art. 20 ("III - a reincidência")
+    r.avisos.push('O texto fala em reincidência, mas não identifiquei a agravante do art. 20, III. Confira e marque no passo 3.'); break;
+  }
+  if (falaAgr && !r.agr.length && !r.semAgr && !r.avisos.some(a => /lista de agravantes parece transcrever/.test(a)) && !NEGA('agravante').test(T)) r.avisos.push('O texto fala em agravante (art. 20 do RDE), mas não identifiquei qual inciso foi reconhecido. Confira e marque no passo 3.');
 
   /* preponderância */
   const fr = clausulas(t);
@@ -400,7 +480,12 @@ function analisar(texto, ent, ehNota) {
   if (!aps.length && ehNota) aps = penas(norm(t), true);
   if (aps.length) r.aplicada = {tipo: aps[0].tipo, dias: aps[0].dias};
   /* Absolvição ou arquivamento no dispositivo, sem punição aplicada e sem "julgar procedente" (condenação parcial não é absolvição) */
-  const absol = /\b(absolv(?:o|er|id[oa]s?|e-se|endo)|arquiv(?:amento|o o|e-se|ar o)|nao (?:restou|restaram|ficou|ficaram) (?:caracterizad|configurad|comprovad)\w*|julg(?:ar|o|a-se|ando)\s+improcedentes?)\b/.test(base);
+  /* "Arquive-se na Subseção de Pessoal", "arquivem-se os autos na P/1": ordem de guardar os autos, não arquivamento do processo.
+     Arquivamento só vale como absolvição quando o dispositivo não pune ninguém (nenhuma pena, nenhum verbo de punir). */
+  const baseArq = base.replace(/\barquiv(?:e|em)-se\b[^.;\n]{0,80}?\b(?:n[ao]s?|em)\s+(?:sub)?se[cç]|\barquiv(?:e|em)-se\b[^.;\n]{0,60}\b(?:cartorio|pasta|arquivo|p\/1|b\/1|s\/1|s1|secretaria|pessoal|prontuario|assentamentos)/g, ' ');
+  const punitivo = /\b(?:pun(?:o|ir|indo|ido|ida)|aplic(?:o|ar|ando)|conden\w*|advert\w*|repreen\w*|deten\w*|detid[oa]|pris(?:ao|oes)|pres[oa]\b|imped\w*)/.test(base.replace(/\b(?:deix\w+ de|nao|sem|nenhuma?)\s+(?:se\s+)?(?:aplic\w*|pun\w*)(?:\s+(?:a\s+|qualquer\s+)?(?:pena|punicao|sancao)\w*)?/g, ' '));
+  const absol = /\b(absolv(?:o|er|id[oa]s?|e-se|endo)|nao (?:restou|restaram|ficou|ficaram) (?:caracterizad|configurad|comprovad)\w*|julg(?:ar|o|a-se|ando)\s+improcedentes?)\b/.test(base)
+    || (/\barquiv(?:amento|o o|e-se|em-se|ar o)\b/.test(baseArq) && !punitivo);
   const proced = /\bjulg(?:ar|o|a-se|ando)\s+(?:parcialmente\s+)?procedentes?\b|\b(?<!im)procedentes?\s+em parte\b/.test(base);
   r.absolvicao = absol && !aps.length && !proced;
   r.apartado = !aps.length && /\b(em apartado|em separado|nota de punicao)\b/.test(base);
@@ -409,6 +494,8 @@ function analisar(texto, ent, ehNota) {
     || /(?:decis[ãa]o|solu[çc][ãa]o)\s+(?:do|no|de)\s+(?:FATD|Formul[áa]rio\s+de\s+Apura[çc][ãa]o\s+de\s+Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d(?:\s*\d){0,4}\s*\/\s*\d{4})/i.exec(t);
   r.fatd = fm ? fm[1].replace(/\s/g, '') : null;
   /* mais de uma punição só conta quando cada uma vem ligada a um item ("pelo item 40") */
+  if (r.aplicada && ['det', 'pri', 'imp'].includes(r.aplicada.tipo) && !r.aplicada.dias) r.avisos.push(`Achei a punição (${{det: 'detenção', pri: 'prisão', imp: 'impedimento'}[r.aplicada.tipo]}), mas não os dias. Confira a pena aplicada antes de usar a conferência.`);
+  if (!aps.length && !r.absolvicao && !r.apartado && /\b(?:repreen|advert|deten|detid|pris|pres[oa]|imped)/.test(base)) r.avisos.push('O dispositivo cita uma punição, mas não consegui ler qual pena foi aplicada. Confira a pena e use a Nota de Punição, se houver.');
   r.aplicadas = aps.length > 1 && aps.every(a => a.item) ? aps.map(a => ({tipo: a.tipo, dias: a.dias, item: a.item})) : (r.aplicada ? [r.aplicada] : []);
   return r;
 }
@@ -417,7 +504,7 @@ function analisar(texto, ent, ehNota) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CALC = window.SYSPAD_CALC;
-window.SYSPAD_DEC = {analisar, docxTexto};
+window.SYSPAD_DEC = {analisar, docxTexto, juntaLinhas};
 if (!CALC || !$('decArq')) return;
 const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'impedimento disciplinar', rep: 'repreensão', adv: 'advertência'};
 const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
@@ -439,7 +526,7 @@ function confere() {
   /* a conferência aparece uma vez só: no painel do resultado (decConf2); no atalho só se o painel não existir */
   const box = {set innerHTML(h) { h += recII; if ($('decConf2')) { $('decConf2').innerHTML = h; $('decConf').innerHTML = h ? '<p class="hint">Conferência da pena: veja no quadro do resultado, ao lado.</p>' : ''; } else $('decConf').innerHTML = h; }};
   const daDec = lido && lido.aplicada, daNota = nota && nota.aplicada;
-  if (!daDec && !daNota) { box.innerHTML = ''; return; }
+  if ((!daDec && !daNota) || (lido && lido.absolvicao)) { box.innerHTML = ''; return; } // absolvição: não há pena a conferir
   const igual0 = (c, a) => c.tipo === a.tipo && (c.dias || null) === (a.dias || null);
   /* penas diferentes na decisão e na nota: vale a da Nota de Punição, que é o ato do qual cabe recurso (decisão do autor, 7 dez. 2026) */
   const difere = daDec && daNota && !igual0(lido.aplicada, nota.aplicada) && !(lido.aplicada.tipo === nota.aplicada.tipo && !lido.aplicada.dias);
@@ -536,6 +623,9 @@ function mesclar(d, n) {
   if (!d.ligacao && r.itens.length > 1) r.ligacao = n.ligacao || 'con';
   if (!d.comportamento && n.comportamento) r.comportamento = n.comportamento;
   if (!d.aplicada && n.aplicada) { r.aplicada = n.aplicada; r.aplicadas = n.aplicadas; r.penaDaNota = true; r.daNota.push('pena'); }
+  /* avisos de leitura incompleta da decisão que a Nota de Punição já resolveu */
+  r.avisos = r.avisos.filter(a => !(/mas não os dias/.test(a) && n.aplicada && n.aplicada.dias) && !(/fala em atenuante/.test(a) && r.ate.length)
+    && !(/fala em agravante/.test(a) && r.agr.length) && !(/fala em reincidência/.test(a) && r.agr.includes('a3')));
   return r;
 }
 /* Preenche os passos 1 a 5 com o que foi lido (decisão, nota, ou as duas juntas) */
@@ -604,6 +694,8 @@ $('decArq').addEventListener('change', async e => {
     const texto = nome.endsWith('.pdf') ? await pdfTexto(buf) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
     if (texto === null) throw new Error('Use um arquivo Word (.docx) ou PDF.');
     const r = analisar(texto); lido = r;
+    /* a Nota de Punição aplica pena: a decisão não é absolutória (o que vale é a nota) */
+    if (r.absolvicao && nota && nota.aplicada) { r.absolvicao = false; r.avisos.push('A decisão parece absolutória, mas a Nota de Punição aplica pena: segui a nota. Confira o dispositivo da decisão.'); }
     const li = (rot, val) => `<li><b>${rot}:</b> ${val}</li>`;
     window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: true, fatd: r.fatd}}));
     /* nº do FATD e ano do caso: sempre os da decisão lida (não ficam os de um caso anterior) */
@@ -645,6 +737,7 @@ if ($('notaArq')) $('notaArq').addEventListener('change', async e => {
     if (!r.aplicada && !r.itens.length) throw new Error('Não encontrei a pena aplicada nem os itens nesta nota.');
     nota = r;
     /* com a decisão já lida: completa o que ela omite; sem a decisão: a nota preenche os passos sozinha */
+    if (lido && lido.absolvicao && r.aplicada) { lido.absolvicao = false; lido.avisos.push('A decisão parece absolutória, mas a Nota de Punição aplica pena: segui a nota. Confira o dispositivo da decisão.');  if ($('decLido')) $('decLido').textContent = 'A decisão parecia absolutória, mas a Nota de Punição aplica pena: os passos foram preenchidos com a decisão e a nota. Confira cada um.'; }
     if (lido && !lido.absolvicao) aplicar(mesclar(lido, nota), texto);
     else if (!lido && r.itens.length) { aplicar({...r, penaDaNota: !!r.aplicada}, texto); $('decRes').hidden = false; $('decLido').textContent = 'Passos preenchidos pela Nota de Punição (a decisão não foi enviada). Confira cada um.'; }
     const dif = lido && lido.fatd && r.fatd && Number(lido.fatd.split('/')[0]) + '/' + lido.fatd.split('/')[1] !== Number(r.fatd.split('/')[0]) + '/' + r.fatd.split('/')[1];
