@@ -364,6 +364,7 @@ body:not(.na-calc) .bar{display:none!important}
 .dc.ok2{border-left:5px solid #1b6b35;background:color-mix(in srgb,#1b6b35 10%,var(--panel))}
 .dc.warn2,.declist li.warn2{border-left:5px solid var(--red);background:color-mix(in srgb,var(--red) 8%,var(--panel));list-style:none;margin-left:-1.2em;padding:6px 10px}
 #decConf2 .dc{margin:0 0 10px}
+.dc.rec{border-left:5px solid var(--blue);background:color-mix(in srgb,var(--blue) 8%,var(--panel))}.dc.rec p{margin:0 0 6px}.dc.rec p.hint{margin:0;font-size:14px}
 .hd{border-bottom:5px solid var(--red)}
 .hd h1{font-size:clamp(20px,2.4vw,28px);line-height:1.15}
 .hd h1 .sysn{display:block;font-size:clamp(40px,5.4vw,62px);letter-spacing:.02em;margin-bottom:2px}
@@ -784,15 +785,15 @@ body:not(.na-calc) .bar{display:none!important}
 </form></div>
 </dialog>
 <div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
-<script src="config.js?v=0.2.8" onerror="void 0"></script>
+<script src="config.js?v=0.2.9" onerror="void 0"></script>
 <script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
 if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
 if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?v=2.119.2"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
-<script src="ent.js?v=0.2.8"></script>
-<script src="calc.js?v=0.2.8"></script>
-<script src="comportamento.js?v=0.2.8"></script>
-<script src="decisao.js?v=0.2.8"></script>
-<script src="syspad.js?v=0.2.8"></script>
+<script src="ent.js?v=0.2.9"></script>
+<script src="calc.js?v=0.2.9"></script>
+<script src="comportamento.js?v=0.2.9"></script>
+<script src="decisao.js?v=0.2.9"></script>
+<script src="syspad.js?v=0.2.9"></script>
 </body>
 </html>
 
