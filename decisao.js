@@ -212,7 +212,8 @@ function juntaAcentos(s) {
     for (let i = 0, ant = ''; i < 4 && ant !== s; i++) ant = s, s = s.replace(/([A-Za-zÀ-ÿ]+)((?: [ãõçÃÕÇâêíúôáóÂÊÍÚÔÁÓ]+(?=[ .,;:)!?\n]|$))+)(?: ([A-Za-zÀ-ÿ]+))?(?=( [ãõçâêíúôáóéÃÕÇÂÊÍÚÔÁÓÉ])?)/g,
       /* depois de á/â/ê/ô (que podem terminar palavra: "há", "está", "você"), o pedaço seguinte não é colado quando é palavra curta
          comum ou quando ele mesmo continua com outra letra acentuada solta ("h á circunst â ncias") */
-      (m, a, meio, b, seg) => a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçíúÃÕÇÍÚ]$/.test(meio) && (PAR.test(b) || FIM.test(a + meio.replace(/ /g, '')) || (seg && b.length > 2)) ? ' ' + b : b));
+      /* palavra curta comum antes da letra acentuada ("em á rea", "de á gua"): a letra começa a palavra seguinte */
+      (m, a, meio, b, seg) => (PAR.test(a) ? a + ' ' + meio.replace(/ /g, '') + (b === undefined ? '' : b) : null) || a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçíúÃÕÇÍÚ]$/.test(meio) && (PAR.test(b) || FIM.test(a + meio.replace(/ /g, '')) || (seg && b.length > 2)) ? ' ' + b : b));
     s = s.replace(/(^|[^A-Za-zÀ-ÿ])([B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]) ([éÉ]) ([A-Za-z]{2,})/g, '$1$2$3$4')
       .replace(/([A-Za-z]{2,}) ([éÉ]) ([a-zA-Z])(?![A-Za-zÀ-ÿ])/g, '$1$2$3') // "algu é m"
       /* "Ex é rcito": nenhuma palavra começa com duas consoantes como "rc", então o "é" está no meio da palavra */
@@ -229,7 +230,9 @@ function achata(texto) {
   const ls = texto.split('\n').filter(l => l.trim());
   if (ls.length >= 15) {
     const pal = ls.reduce((a, l) => a + l.trim().split(/\s+/).length, 0) / ls.length;
-    if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ');
+    if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ')
+      /* letra de subtítulo ("f. Agravantes") fica no começo da linha seguinte, não no fim da frase anterior */
+      .replace(/([.;:])[ \t\n]+([a-h]|[A-H](?=\.\n(?:ATENUANTES|AGRAVANTES|D[AO]S?)\b))\.\n(?=[A-ZÀ-Ý])/g, '$1\n$2. ').replace(/[ \t]([a-h])\)[ \t]+(?=[A-ZÀ-Ý])/g, '\n$1) ');
   }
   /* quebra de linha dentro da descrição de um item entre parênteses ("9 (Deixar de cumprir ...\n... da classe) 40 (...)") */
   for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\(\s*[A-Za-zÀ-ÿ"“][^()\n]{0,700})\n(?=[^()]{0,700}\))/g, '$1 '); }
@@ -388,7 +391,9 @@ function analisar(texto, ent, ehNota) {
     let nb = norm(linhas[i]);
     let ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
     /* subtítulo "e. Atenuantes:" / "f) Agravantes -": o tipo é o do subtítulo, mesmo que o texto da linha cite os dois */
-    const sub = /^\s*(?:[a-z]\s*[.)]|\d{1,2}\s*[.)]|[ivx]{1,4}\s*[-–.)])?\s*(?:das?\s+|circunstancias\s+)?(atenuantes?|agravantes?)\b\s*[:\-–]/.exec(nb);
+    /* com letra ou número de subtítulo, os dois-pontos são dispensáveis ("f. Agravantes Considerando ...") */
+    const sub = /^\s*(?:[a-z]\s*[.)]|\d{1,2}\s*[.)]|[ivx]{1,4}\s*[-–.)])?\s*(?:das?\s+|circunstancias\s+)?(atenuantes?|agravantes?)\b\s*[:\-–]/.exec(nb)
+      || /^\s*(?:[a-z]|\d{1,2})\s*[.)]\s*(?:das?\s+|circunstancias\s+)?(atenuantes?|agravantes?)\b(?!\s+(?:do|da|de|dos|das|previstas?|reconhecidas?)\b)/.exec(nb);
     if (sub) { ehA = /agrav/.test(sub[1]); ehT = !ehA; }
     /* linha que traz outras frases antes do título da lista ("Não há atenuantes. São circunstâncias agravantes: III - ..."):
        o tipo é o da frase do título, e as frases anteriores seguem como texto comum */
@@ -404,12 +409,22 @@ function analisar(texto, ent, ehNota) {
     if (ehA !== ehT && (sub || /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb))) {
       const RX = ehA ? AGR_N : ATE_N, jun = [linhas[i]]; let achou = 0, j = i + 1;
       if (j < linhas.length && /^\s*(?:\d{1,2}\s*[-–).]\s*)?(?:nao ha|nao houve|nao constam?|nenhuma|inexist|nao se verifica)/.test(norm(linhas[j]))) { if (ehA) semAgrLista = true; blocos.push({txt: linhas[i] + ' ' + linhas[j]}); i = j; continue; }
+      let intro = 0;
       for (; j < linhas.length && j <= i + 10; j++) {
         const nl = norm(linhas[j]).trim(), corpoL = nl.replace(/^(?:\d{1,2}|[ivx]{1,4}|[a-e])\s*[-–—).]\s*/, '');
-        if (/agravante|atenuante/.test(nl)) break;
+        /* inciso da lista cujo texto é do tipo do título vale mesmo quando a linha seguinte (outra frase) veio colada nele */
+        if (/agravante|atenuante/.test(nl) && !(/^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]/.test(nl) && RX.some(([, rx]) => rx.test(corpoL.slice(0, 80))))) break;
+        /* subtítulo ("e. Atenuantes:") seguido de uma ou duas frases de introdução ("Em conformidade com o Art. 19 do RDE,
+           considerando ...") antes dos incisos: a introdução não entra na lista nem a encerra */
+        if (sub && !achou && jun.length === 1 && intro < 2 && !/^(?:[ivx]{1,4}|\d{1,2}|[a-z])\s*[-–—).]/.test(nl)
+          && !/\b(?:fica|decido|aplico|classific|puno|nao ha|nao houve|nenhuma|inexist)/.test(nl)
+          && linhas.slice(j + 1, j + 3 - intro).some(l => /^(?:[ivx]{1,4}|\d{1,2})\s*[-–—).]/.test(norm(l).trim()))) { intro++; continue; }
         /* número do inciso que não corresponde ao texto ("V - ter praticado a transgressão: a) durante..." é o VI, a): vale o texto */
         const nr = /^([ivx]{1,4})\s*[-–—).]/.exec(nl);
+        const corpoLinha = corpoL;
         if (nr && ROM[nr[1].toUpperCase()]) {
+          /* só o texto deste inciso (a linha pode trazer os seguintes: "II - ...; VI - ter praticado ...") */
+          const corpoL = corpoLinha.split(/;\s*(?=[ivx]{1,4}\s*[-–—).])/)[0];
           const k = ROM[nr[1].toUpperCase()], ids = RX.filter(([, rx]) => rx.test(corpoL.slice(0, 80))).map(([id]) => id);
           const certo = ehA ? (k === 6 ? /^a(?:[6-9]|10)$/ : new RegExp('^a' + k + '$')) : new RegExp('^t' + k + '$');
           if ((ids.length && !ids.some(id => certo.test(id))) || (ehA && k !== 6 && /praticado a transgressao/.test(corpoL)))
@@ -423,7 +438,8 @@ function analisar(texto, ent, ehNota) {
       if (achou >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); i = j - 1; continue; }
       if (achou) { blocos.push({txt: jun.join('; '), lista: ehA ? 'A' : 'T'}); i = j - 1; continue; }
       /* a própria linha do título traz a lista ("são circunstâncias agravantes: III - a reincidência...; VI - ... a) Durante...") */
-      const depoisDoisPontos = nb.slice(nb.search(/(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/)).replace(/^[^:]*:/, '');
+      const depoisDoisPontos = sub && !/^[^:]*(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb) ? nb.slice(sub.index + sub[0].length)
+        : nb.slice(nb.search(/(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/)).replace(/^[^:]*:/, '');
       const naLinha = RX.filter(([, rx]) => rx.test(depoisDoisPontos)).length;
       if (naLinha >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); continue; }
       if (naLinha) { blocos.push({txt: linhas[i], lista: ehA ? 'A' : 'T'}); continue; }
