@@ -23,6 +23,39 @@ async function carregaPdfjs() {
   throw erro || new Error('leitor de PDF indisponível');
 }
 window.SYSPAD_PDF = carregaPdfjs;
+/* ---------- OCR (PDF escaneado): Tesseract.js em português, cópia local em vendor/tesseract/, roda no navegador ----------
+   Só é baixado quando aparece um PDF sem texto. A imagem não sai do computador. */
+let ocrWorker = null;
+function carregaScript(src) {
+  return new Promise((ok, falha) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => falha(new Error('leitor de imagem (OCR) indisponível')); document.head.appendChild(s); });
+}
+async function ocrPdfDoc(doc, progresso) {
+  const base = new URL('vendor/tesseract/', document.baseURI).href;
+  if (!window.Tesseract) await carregaScript(base + 'tesseract.min.js');
+  if (!ocrWorker) ocrWorker = await window.Tesseract.createWorker('por', 1, {workerPath: base + 'worker.min.js', corePath: base, langPath: base.replace(/\/$/, ''), gzip: true, cacheMethod: 'none'});
+  let txt = '';
+  const n = Math.min(doc.numPages, 15);
+  for (let i = 1; i <= n; i++) {
+    if (progresso) progresso(i, n);
+    const pg = await doc.getPage(i), vp = pg.getViewport({scale: 1}), esc = Math.min(3, 2400 / Math.max(vp.width, vp.height));
+    const v = pg.getViewport({scale: esc}), cv = document.createElement('canvas'); cv.width = Math.ceil(v.width); cv.height = Math.ceil(v.height);
+    const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({canvasContext: cx, viewport: v}).promise;
+    const {data} = await ocrWorker.recognize(cv);
+    txt += (data.text || '') + '\n';
+  }
+  return limpaOCR(txt);
+}
+/* trocas típicas do OCR: "I" lido como "|" ou "l" (incisos, "Anexo |"), rótulo "Comportamento" com letras trocadas */
+function limpaOCR(t) {
+  return t.replace(/^([ \t]*)(?:\|\|\||lll|Ill|IIl|IlI|lII|\|\|I|I\|\|)(?=\s*[-–—])/gm, '$1III')
+    .replace(/^([ \t]*)(?:\|\||Il|lI|ll|I\||\|I)(?=\s*[-–—])/gm, '$1II')
+    .replace(/^([ \t]*)[|l](?=\s*[-–—])/gm, '$1I')
+    .replace(/\b(Anexo|inciso|incisos|art\.?\s*\d{1,3}\s*,)\s*\|(?![|\w])/gi, '$1 I')
+    .replace(/\bComp[o0][a-z]{2,6}ento:/gi, 'Comportamento:');
+}
+window.SYSPAD_OCR = ocrPdfDoc;
+const AVISO_OCR = 'Este PDF é uma imagem (escaneado): o texto foi lido por OCR, que pode trocar letras e números. Confira com atenção os itens, as circunstâncias e a pena e, se houver a versão em Word (.docx), envie-a para confirmar a leitura.';
 /* ---------- texto do arquivo ---------- */
 async function inflarBrowser(dados) {
   const ds = new DecompressionStream('deflate-raw');
@@ -76,7 +109,7 @@ function agrupaLinhas(its) {
   });
   return ls.map(l => l.its);
 }
-async function pdfTexto(buf) {
+async function pdfTexto(buf, progresso) {
   const pdfjs = await carregaPdfjs();
   const doc = await pdfjs.getDocument({data: new Uint8Array(buf)}).promise;
   let txt = '';
@@ -85,7 +118,12 @@ async function pdfTexto(buf) {
     txt += agrupaLinhas(tc.items.filter(it => it.str).map(it => ({x: it.transform[4], y: it.transform[5], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str})))
       .map(linhaPDF).join('\n') + '\n';
   }
-  if (txt.replace(/\s/g, '').length < 20) throw new Error('Este PDF não tem texto: parece escaneado (é uma imagem), e a calculadora não faz leitura de imagem. Envie a decisão em Word (.docx) ou em PDF gerado pelo editor de texto.');
+  if (txt.replace(/\s/g, '').length < 20) {
+    let ocr = '';
+    try { ocr = await ocrPdfDoc(doc, progresso); } catch (e) { ocr = ''; }
+    if (ocr.replace(/\s/g, '').length < 40) throw new Error('Este PDF não tem texto: parece escaneado (é uma imagem), e a leitura da imagem (OCR) não achou texto legível. Envie o documento em Word (.docx) ou em PDF gerado pelo editor de texto.');
+    const t = new String(juntaLinhas(ocr)); t.ocr = true; return t;
+  }
   return juntaLinhas(txt);
 }
 /* O PDF vem quebrado linha a linha; a análise lê por parágrafo. Junta cada linha à seguinte,
@@ -242,6 +280,7 @@ function achata(texto) {
   return texto.replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
 }
 function analisar(texto, ent, ehNota) {
+  const ocrLido = !!(texto && texto.ocr);
   ent = ent || (typeof ENT !== 'undefined' ? ENT : null) || (typeof window !== 'undefined' && window.SYSPAD_CALC ? window.SYSPAD_CALC.ENT : null);
   texto = achata(String(texto));
   const t = juntaAcentos(texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' ')).replace(/\bartigos?\s+(?=\d)/gi, 'art. ')
@@ -254,6 +293,7 @@ function analisar(texto, ent, ehNota) {
   if (ic < 0) { const rf = /\b(decido|resolvo|dispositivo)\b/g; while ((mm = rf.exec(T))) ic = mm.index; }
   const concl = ic >= 0 ? t.slice(ic) : '', corpo = ic >= 0 ? t.slice(0, ic) : t;
   const r = {itens: [], afastados: [], tamanho: null, agr: [], ate: [], prep: 'arit', motivo: '', ligacao: null, comportamento: null, aplicada: null, avisos: []};
+  if (ocrLido) r.avisos.push(AVISO_OCR);
 
   /* itens do Anexo I */
   const score = new Map();
@@ -776,9 +816,9 @@ $('decArq').addEventListener('change', async e => {
   try {
     const buf = await f.arrayBuffer();
     const nome = f.name.toLowerCase();
-    const texto = nome.endsWith('.pdf') ? await pdfTexto(buf) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
+    const texto = nome.endsWith('.pdf') ? await pdfTexto(buf, (i, n) => { st.textContent = `PDF escaneado: lendo a imagem por OCR, página ${i} de ${n}… (pode levar alguns segundos)`; }) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
     if (texto === null) throw new Error('Use um arquivo Word (.docx) ou PDF.');
-    const r = analisar(texto); lido = r;
+    const r = analisar(texto); lido = r; const porOCR = texto.ocr ? ' (PDF escaneado, lido por OCR: pode haver erro de leitura; confira com atenção e, se houver, envie a versão em Word .docx para confirmar)' : '';
     /* a Nota de Punição aplica pena: a decisão não é absolutória (o que vale é a nota) */
     if (r.absolvicao && nota && nota.aplicada) { r.absolvicao = false; r.avisos.push('A decisão parece absolutória, mas a Nota de Punição aplica pena: segui a nota. Confira o dispositivo da decisão.'); }
     const li = (rot, val) => `<li><b>${rot}:</b> ${val}</li>`;
@@ -793,13 +833,13 @@ $('decArq').addEventListener('change', async e => {
         r.itens.length || r.afastados.length ? li('Itens citados', [...r.itens, ...r.afastados].sort((a, b) => a - b).map(n => 'item ' + n).join(', ')) : ''
       ].join('');
       $('decRes').hidden = false;
-      st.textContent = `Decisão lida: ${f.name}. Decisão absolutória (absolvição ou arquivamento): sem punição, não há conta a fazer. Confira o dispositivo.`;
+      st.textContent = `Decisão lida: ${f.name}${porOCR}. Decisão absolutória (absolvição ou arquivamento): sem punição, não há conta a fazer. Confira o dispositivo.`;
       confere();
       return;
     }
     aplicar(nota ? mesclar(r, nota) : r, texto);
     $('decRes').hidden = false;
-    st.textContent = `Decisão lida: ${f.name}. Os passos abaixo foram preenchidos. Confira cada um.`;
+    st.textContent = `Decisão lida: ${f.name}${porOCR}. Os passos abaixo foram preenchidos. Confira cada um.`;
     confere();
   } catch (er) {
     const msg = er && er.message ? (/invalid pdf|unexpected|password|corrupt|missing pdf/i.test(er.message) ? 'O PDF está corrompido, protegido por senha ou não é um PDF válido.' : er.message) : '';
@@ -813,9 +853,9 @@ $('decArq').addEventListener('change', async e => {
   } finally { e.target.value = ''; }
 });
 /* Nota de Punição: quando a pena não está na decisão ("sanção aplicada em apartado"), a pena vem da nota */
-async function textoArquivo(f) {
+async function textoArquivo(f, progresso) {
   const buf = await f.arrayBuffer(), nome = f.name.toLowerCase();
-  const texto = nome.endsWith('.pdf') ? await pdfTexto(buf) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
+  const texto = nome.endsWith('.pdf') ? await pdfTexto(buf, progresso) : nome.endsWith('.docx') ? await docxTexto(buf) : nome.endsWith('.txt') ? new TextDecoder().decode(buf) : null;
   if (texto === null) throw new Error('Use um arquivo Word (.docx) ou PDF.');
   return texto;
 }
@@ -823,7 +863,7 @@ if ($('notaArq')) $('notaArq').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   const st = $('notaLido'); st.textContent = 'Lendo a Nota de Punição…'; nota = null;
   try {
-    const texto = await textoArquivo(f), r = analisar(texto, null, true);
+    const texto = await textoArquivo(f, (i, n) => { st.textContent = `PDF escaneado: lendo a imagem por OCR, página ${i} de ${n}… (pode levar alguns segundos)`; }), r = analisar(texto, null, true);
     if (!r.aplicada && !r.itens.length) throw new Error('Não encontrei a pena aplicada nem os itens nesta nota.');
     nota = r;
     /* com a decisão já lida: completa o que ela omite; sem a decisão: a nota preenche os passos sozinha */
@@ -831,7 +871,7 @@ if ($('notaArq')) $('notaArq').addEventListener('change', async e => {
     if (lido && !lido.absolvicao) aplicar(mesclar(lido, nota), texto);
     else if (!lido && r.itens.length) { aplicar({...r, penaDaNota: !!r.aplicada}, texto); $('decRes').hidden = false; $('decLido').textContent = 'Passos preenchidos pela Nota de Punição (sem decisão lida). Confira cada um.'; }
     const dif = lido && lido.fatd && r.fatd && Number(lido.fatd.split('/')[0]) + '/' + lido.fatd.split('/')[1] !== Number(r.fatd.split('/')[0]) + '/' + r.fatd.split('/')[1];
-    st.textContent = `Nota de Punição lida: ${f.name}. ` + (r.aplicada ? `Pena: ${descreve(r.aplicada)}.` : 'Não encontrei a pena aplicada nesta nota.') + (dif ? ` Atenção: a nota é do FATD nº ${r.fatd} e a decisão, do FATD nº ${lido.fatd}. Confira se são do mesmo processo.` : '') + (!r.aplicada ? '' : lido && lido.aplicada ? ' A decisão já traz a pena; a nota serve para conferir.' : ' A conferência usa esta pena.');
+    st.textContent = `Nota de Punição lida: ${f.name}${texto.ocr ? " (PDF escaneado, lido por OCR: pode haver erro de leitura; confira com atenção e, se houver, envie a versão em Word .docx para confirmar)" : ""}. ` + (r.aplicada ? `Pena: ${descreve(r.aplicada)}.` : 'Não encontrei a pena aplicada nesta nota.') + (dif ? ` Atenção: a nota é do FATD nº ${r.fatd} e a decisão, do FATD nº ${lido.fatd}. Confira se são do mesmo processo.` : '') + (!r.aplicada ? '' : lido && lido.aplicada ? ' A decisão já traz a pena; a nota serve para conferir.' : ' A conferência usa esta pena.');
   } catch (er) {
     const msg = er && er.message ? (/invalid pdf|unexpected|password|corrupt|missing pdf/i.test(er.message) ? 'O PDF está corrompido, protegido por senha ou não é um PDF válido.' : er.message) : '';
     st.textContent = 'Não foi possível ler a Nota de Punição. ' + msg;

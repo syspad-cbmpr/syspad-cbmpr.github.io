@@ -140,7 +140,13 @@ async function lerPDF(file) {
     tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push({x: it.transform[4], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str}); });
     [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += linhaPDF(its) + '\n'; });
   }
-  if (txt.replace(/\s/g, '').length < 20) throw new Error('escaneado');
+  if (txt.replace(/\s/g, '').length < 20) {
+    /* ficha escaneada: leitura da imagem por OCR (no navegador); sem texto legível, segue o aviso de PDF escaneado */
+    let ocr = '';
+    try { if (window.SYSPAD_OCR) ocr = await window.SYSPAD_OCR(doc, (i, n) => { const m = document.getElementById('cmpLido'); if (m) m.textContent = `Ficha escaneada: lendo a imagem por OCR, página ${i} de ${n}… (pode levar alguns segundos)`; }); } catch (e) { ocr = ''; }
+    if (ocr.replace(/\s/g, '').length < 40) throw new Error('escaneado');
+    const r = lerTexto(ocr); r.ocr = true; return r;
+  }
   return lerTexto(txt);
 }
 
@@ -342,11 +348,12 @@ $('cmpArq').addEventListener('change', async e => {
     msgFicha = oficial
       ? `Ficha lida: ficha de OFICIAL. Oficial não tem comportamento: a classificação do art. 51 do RDE vale só para praças, e por isso o quadro de comportamento não se aplica. ${n ? n + (n === 1 ? ' punição encontrada' : ' punições encontradas') + (n === 1 ? ' (serve' : ' (servem') + ' para conferir reincidência, agravante III)' : 'Nenhuma punição encontrada'}. Confira a tabela abaixo antes de usar.`
       : `Ficha lida: comportamento atual ${r.atual ? NOME[r.atual].toUpperCase() : 'não encontrado'}${r.desde ? ' desde ' + br(r.desde) : ''}${anterior ? ` (antes, ${NOME[anterior.nivel].toUpperCase()})` : ''}; ${n} ${n === 1 ? 'punição encontrada' : 'punições encontradas'}. Confira a tabela abaixo antes de usar.`;
+    if (r.ocr) msgFicha += ' Atenção: a ficha é uma imagem (escaneada) e foi lida por OCR, que pode trocar letras e números. Confira datas, tipos e dias de cada punição e, se possível, gere a ficha direto do SysCoger (imprimir em PDF) para confirmar.';
     notaFicha();
     desenhaHist();
   } catch (er) {
     m.textContent = er && er.message === 'escaneado'
-      ? 'Este PDF não tem texto: parece escaneado (é uma imagem). A calculadora não faz leitura de imagem. Gere a ficha direto do SysCoger (imprimir em PDF) ou preencha o comportamento e as punições à mão.'
+      ? 'Este PDF não tem texto: parece escaneado (é uma imagem), e a leitura da imagem (OCR) não achou texto legível. Gere a ficha direto do SysCoger (imprimir em PDF) ou preencha o comportamento e as punições à mão.'
       : 'Não foi possível ler esta ficha. Preencha o comportamento e as punições à mão.';
   } finally { e.target.value = ''; }
 });
