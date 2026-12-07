@@ -431,7 +431,8 @@ function confere() {
   const its = est.sel.map(id => (CALC.BYID[id] || {}).n).filter(Boolean);
   const recII = iiAuto && (lido || nota) && est.kind === 'con' && its.length > 1 && est.agr.includes('a2')
     ? `<div class="dc rec"><p><b>Recomendação de correção (agravante II).</b> A decisão reconhece mais de uma transgressão ligada entre si (itens ${its.join(', ').replace(/, (\d+)$/, ' e $1')}), mas não cita a circunstância agravante do art. 20, II, do RDE (prática simultânea ou conexão de duas ou mais transgressões). Na conexão, aplica-se punição única pela transgressão mais grave, e as demais funcionam como uma circunstância agravante (art. 37, VII, e art. 20, II, do RDE); por isso a conta do SYSPAD inclui a agravante II. Recomenda-se que a decisão reconheça expressamente essa agravante na dosimetria. Se a autoridade entender que as faltas não têm conexão, elas devem ser tratadas como independentes, com uma punição para cada uma (art. 37, VI).</p><p class="hint">A fixação da pena dentro da faixa legal cabe à autoridade, de forma motivada (art. 37 do RDE). Esta recomendação é apenas uma referência de conferência.</p></div>` : '';
-  const box = {set innerHTML(h) { h += recII; $('decConf').innerHTML = h; if ($('decConf2')) $('decConf2').innerHTML = h; }};
+  /* a conferência aparece uma vez só: no painel do resultado (decConf2); no atalho só se o painel não existir */
+  const box = {set innerHTML(h) { h += recII; if ($('decConf2')) { $('decConf2').innerHTML = h; $('decConf').innerHTML = h ? '<p class="hint">Conferência da pena: veja no quadro do resultado, ao lado.</p>' : ''; } else $('decConf').innerHTML = h; }};
   const daDec = lido && lido.aplicada, daNota = nota && nota.aplicada;
   if (!daDec && !daNota) { box.innerHTML = ''; return; }
   const fonte = daDec ? lido : nota, aps = fonte.aplicadas && fonte.aplicadas.length ? fonte.aplicadas : [fonte.aplicada];
@@ -476,12 +477,15 @@ function recomenda(g, a) {
   else dA = FX[g.tamanho][a.tipo] ? (a.dias ? a.dias / C.step : null) : 0;
   if (dA == null) return '';
   const dC = g.degraus, inteiro = Number.isInteger(dA), dif = dA - dC, n = x => x === 1 ? '1 degrau' : String(+x.toFixed(2)).replace('.', ',') + ' degraus';
-  const posA = inteiro ? (dA ? `a ${n(dA)} acima da pena-base` : 'à própria pena-base') : `a ${String(+dA.toFixed(2)).replace('.', ',')} degraus acima da pena-base, valor que não coincide com um degrau inteiro da régua (cada degrau vale ${C.step} ${C.step === 1 ? 'dia' : 'dias'})`;
+  const lo = Math.floor(dA), hi = Math.ceil(dA), dd = k => k * (g.tamanho === 'grave' ? 3 : C.step);
+  const deg = k => k === 0 ? 'a pena-base' : `o ${k}º degrau (${dd(k)} ${dd(k) === 1 ? 'dia' : 'dias'})`;
+  const posA = inteiro ? (dA ? `a ${n(dA)} acima da pena-base` : 'à própria pena-base') : `a um ponto entre ${deg(lo)} e ${deg(hi)} da régua, sem coincidir com um degrau (cada degrau vale ${C.step} ${C.step === 1 ? 'dia' : 'dias'})`;
+  const difTxt = inteiro ? n(Math.abs(dif)) : (() => { const a1 = Math.floor(Math.abs(dif)), a2 = Math.ceil(Math.abs(dif)); return a1 === 0 ? 'menos de 1 degrau' : `entre ${a1} e ${a2} degraus`; })();
   const sentido = dA > 10
     ? `A pena aplicada passa do limite máximo da faixa (art. 24, parágrafo único, do RDE), que nenhuma circunstância permite ultrapassar; a pena pela conta é ${esc(g.texto)}.`
     : dif > 0
-    ? `A pena aplicada está ${n(Math.abs(dif))} acima da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias agravantes correspondentes' : 'a circunstância agravante correspondente'} (art. 20 do RDE) ou declare e motive a preponderância das agravantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`
-    : `A pena aplicada está ${n(Math.abs(dif))} abaixo da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias atenuantes correspondentes' : 'a circunstância atenuante correspondente'} (art. 19 do RDE) ou declare e motive a preponderância das atenuantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`;
+    ? `A pena aplicada está ${difTxt} acima da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias agravantes correspondentes' : 'a circunstância agravante correspondente'} (art. 20 do RDE) ou declare e motive a preponderância das agravantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`
+    : `A pena aplicada está ${difTxt} abaixo da conta. Para mantê-la, recomenda-se que a decisão explicite ${Math.abs(dif) > 1 ? 'as circunstâncias atenuantes correspondentes' : 'a circunstância atenuante correspondente'} (art. 19 do RDE) ou declare e motive a preponderância das atenuantes (art. 37, III); se não houver, a pena pela conta é ${esc(g.texto)}.`;
   return `<div class="dc rec"><p><b>Recomendação de correção.</b> Na régua da transgressão ${C.nome} (${C.faixa}), a conta do SYSPAD chega ${dC ? 'a ' + n(dC) + ' acima da pena-base' : 'à própria pena-base'} (${esc(g.texto)}); a pena aplicada, ${esc(descreve(a))}, corresponde ${posA}. ${dif ? sentido : ''}</p>
 <p class="hint">A fixação da pena dentro da faixa legal cabe à autoridade, de forma motivada (art. 37 do RDE). Esta recomendação é apenas uma referência de conferência: confira as circunstâncias marcadas nos passos 1 a 5 antes de ajustar a decisão.</p></div>`;
 }
