@@ -60,12 +60,12 @@ function lerTexto(txt) {
     // Nota de reclassificação: texto que só cita a regra do art. 51 ou o ingresso em comportamento.
     // Uma nota de reclassificação nunca é punição, mesmo que cite "detenção" ou "prisão" ao transcrever a regra.
     const ato = /\bfatd\b|\brepreendid[oa]|\badvertid[oa]|\bdetid[oa]|\bimpedid[oa]|\bpres[oa]s? disciplinarmente|transgressao disciplinar de natureza|\bfoi punid[oa]|\bpunid[oa] (em razao|por|com a pena de \d)|\bfica (pres|detid|impedid|repreendid|advertid)|\bpunir\b|nota de punicao|\bpunicao cancelada|cancelad[oa] a? ?(punicao|advertencia|repreensao|detencao|prisao|impedimento)|cancelamento d[ao]s? (registro|punicao)/.test(N)
-      || /\b(decid\w*|resolv\w*|aplic(?:ar|o|ada|ou))\b[^.;]{0,60}\b(punicao|pena|sancao)\b[^.;]{0,60}\b(advertencia|repreensao|repreesao|detencao|prisao|impedimento)\b/.test(N);
+      || /\b(decid\w*|resolv\w*|aplic(?:ar|o|ada|ou))\b[^.;]{0,60}\b(punicao|pena|sancao)\b[^.;]{0,60}\b(advertencia|repreensao|repreesao|deten[cs]ao|prisao|impedimento)\b/.test(N);
     const reclassNota = !ato && /deve ser classificad[oa]|reclassifica|melhoria de comportamento|ao ser incorporad|incluid[oa] no estado efetivo|ingressou no comportamento|completou .{0,40}?anos de efetivo servico/.test(N);
     let tipo = null;
     if (reclassNota) tipo = null;
     else if (/\bpres[oa]s?\s+disciplinarmente|prisao disciplinar|\bfica preso\b|\bdias? de prisao\b/.test(N)) tipo = 'pri';
-    else if (/\bdetid[oa]s?\b|detencao disciplinar|\bdias? de detencao\b/.test(N)) tipo = 'det';
+    else if (/\bdetid[oa]s?\b|deten[cs]ao disciplinar|\bdias? de deten[cs]ao\b/.test(N)) tipo = 'det';
     else if (/\bimpedid[oa]s?\b|impedimento disciplinar|\bdias? de impedimento\b/.test(N)) tipo = 'imp';
     else if (/repreendid[oa]|\brepreensao\b|\brepreesao\b/.test(N)) tipo = 'rep';
     else if (/advertencia|\badvertid[oa]/.test(N)) tipo = 'adv';
@@ -73,7 +73,7 @@ function lerTexto(txt) {
     const fatd = /(?:FATD|Transgress[ãa]o\s+Disciplinar)\s*(?:n[ºo°.]*\s*)?(\d{1,5}\/\d{4})/i.exec(sint);
     const cancelada = /\bcancelad[oa]\b|cancelamento d[ao]s? (registro|punicao)/.test(N);
     // Nota de cancelamento costuma citar só o nome da punição ("detenção", sem "disciplinar").
-    if (cancelada && !tipo && !reclassNota) tipo = /\bprisao\b/.test(N) ? 'pri' : /\bdetencao\b/.test(N) ? 'det' : /\bimpedimento\b/.test(N) ? 'imp' : /\brepreensao\b/.test(N) ? 'rep' : /\badvertencia\b/.test(N) ? 'adv' : null;
+    if (cancelada && !tipo && !reclassNota) tipo = /\bprisao\b/.test(N) ? 'pri' : /\bdeten[cs]ao\b/.test(N) ? 'det' : /\bimpedimento\b/.test(N) ? 'imp' : /\brepreensao\b/.test(N) ? 'rep' : /\badvertencia\b/.test(N) ? 'adv' : null;
     // Na nota de cancelamento, a punição tem a data em que foi aplicada (a que vem no texto), não a do cancelamento.
     let dataPun = data, dataCanc = null;
     if (cancelada && tipo) {

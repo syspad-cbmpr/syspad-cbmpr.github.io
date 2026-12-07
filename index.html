@@ -450,9 +450,12 @@ body:not(.na-calc) .bar{display:none!important}
 <section id="ctl" aria-label="Dados do caso">
 <div class="decbox" id="decBox">
 <p class="q2">Atalho: já tem a decisão do FATD?</p>
-<p class="hint">Envie a decisão em Word (.docx) ou PDF. O SYSPAD lê o texto aqui no navegador (nada é enviado), marca os itens, o tamanho, as agravantes, as atenuantes e a preponderância, e confere a punição aplicada com a conta. A leitura é feita por regras, sem inteligência artificial: confira cada passo.</p>
+<p class="hint">Envie a decisão em Word (.docx) ou PDF. O SYSPAD lê o texto aqui no navegador (nada é enviado), marca os itens, o tamanho, as agravantes, as atenuantes e a preponderância, e confere a punição aplicada com a conta. Se houver, envie também a Nota de Punição. A leitura é feita por regras, sem inteligência artificial: confira cada passo.</p>
 <label class="upl"><input type="file" id="decArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui e faça upload da Decisão do FATD pelo Comandante (Word ou PDF)</span></label>
 <p class="ok" id="decLido" role="status"></p>
+<label class="upl"><input type="file" id="notaArq" accept=".docx,.pdf,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"><span>Envie aqui e faça upload da Nota de Punição do Comandante, se já houver (Word ou PDF)</span></label>
+<p class="hint">Opcional. A Nota de Punição supre a sanção disciplinar quando ela não constar da decisão e serve para conferir se a dosimetria aplicada coincide com a calculada pelo SYSPAD.</p>
+<p class="ok" id="notaLido" role="status"></p>
 <div id="decRes" hidden><ul class="declist" id="decLista"></ul><div id="decConf"></div><button type="button" class="linkbtn" id="decLimpar">Desfazer e começar do zero</button></div>
 </div>
 
@@ -571,7 +574,7 @@ body:not(.na-calc) .bar{display:none!important}
 <h2>Como usar</h2>
 <p class="lead">A calculadora entra no fim do FATD, quando a autoridade vai decidir a punição ou quer conferir a decisão. Há duas formas de preencher.</p>
 <div class="forms">
-<div class="forma"><p class="ft">Forma 1 · Enviar os documentos</p><p>No quadro do topo da calculadora, envie a <b>Decisão do FATD pelo Comandante</b> (Word ou PDF). O sistema lê o texto e preenche sozinho os passos 1 a 5: transgressões, ligação entre elas, tamanho, agravantes, atenuantes e preponderância. Também diz se a punição aplicada confere com a conta. No passo 6, envie a <b>Ficha Disciplinar Individual do SysCoger</b> (PDF): o sistema lê o comportamento atual e as punições anteriores.</p></div>
+<div class="forma"><p class="ft">Forma 1 · Enviar os documentos</p><p>No quadro do topo da calculadora, envie a <b>Decisão do FATD pelo Comandante</b> (Word ou PDF). O sistema lê o texto e preenche sozinho os passos 1 a 5: transgressões, ligação entre elas, tamanho, agravantes, atenuantes e preponderância. Também diz se a punição aplicada confere com a conta. Se a decisão não trouxer a pena (aplicada à parte), envie também a <b>Nota de Punição</b>: a pena é tirada dela. No passo 6, envie a <b>Ficha Disciplinar Individual do SysCoger</b> (PDF): o sistema lê o comportamento atual e as punições anteriores.</p></div>
 <div class="forma"><p class="ft">Forma 2 · Preencher à mão</p><p>Marque cada item nos passos 1 a 5 da calculadora. No passo 6, escolha o comportamento atual e acrescente as punições anteriores da ficha.</p></div>
 </div>
 <p class="note" style="margin:0 0 20px">A leitura dos documentos é feita no seu navegador, por regras fixas, sem inteligência artificial, e nada é enviado para fora. Pode errar: confira sempre cada passo e corrija à mão o que for preciso.</p>
@@ -781,15 +784,15 @@ body:not(.na-calc) .bar{display:none!important}
 </form></div>
 </dialog>
 <div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
-<script src="config.js?v=0.2.6" onerror="void 0"></script>
+<script src="config.js?v=0.2.7" onerror="void 0"></script>
 <script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
 if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
 if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?v=2.119.2"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
-<script src="ent.js?v=0.2.6"></script>
-<script src="calc.js?v=0.2.6"></script>
-<script src="comportamento.js?v=0.2.6"></script>
-<script src="decisao.js?v=0.2.6"></script>
-<script src="syspad.js?v=0.2.6"></script>
+<script src="ent.js?v=0.2.7"></script>
+<script src="calc.js?v=0.2.7"></script>
+<script src="comportamento.js?v=0.2.7"></script>
+<script src="decisao.js?v=0.2.7"></script>
+<script src="syspad.js?v=0.2.7"></script>
 </body>
 </html>
 
