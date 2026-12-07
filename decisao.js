@@ -50,14 +50,29 @@ async function docxTexto(buf, inflar) {
     .replace(/\u0002[^\u0001\n]*?(?=\u0001|\n|$)/g, '').replace(/[\u0001\u0002]/g, '')
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 }
+/* Junta os pedaços de uma linha do PDF. Pedaços colados (sem espaço visível entre eles) são partes da mesma palavra:
+   o editor às vezes grava o acento ou um dígito à parte ("REPREENS Ã O", "Nº 04 4 /2025"). */
+function linhaPDF(its) {
+  its.sort((a, b) => a.x - b.x);
+  let out = '', fim = null;
+  for (const it of its) {
+    if (fim === null) out = it.s;
+    else {
+      const cola = it.x - fim < it.h * 0.12 && /[A-Za-zÀ-ÿ0-9]$/.test(out) && /^[A-Za-zÀ-ÿ0-9]/.test(it.s);
+      out += (cola ? '' : ' ') + it.s;
+    }
+    fim = it.x + it.w;
+  }
+  return out;
+}
 async function pdfTexto(buf) {
   const pdfjs = await carregaPdfjs();
   const doc = await pdfjs.getDocument({data: new Uint8Array(buf)}).promise;
   let txt = '';
   for (let i = 1; i <= doc.numPages; i++) {
     const tc = await (await doc.getPage(i)).getTextContent(), linhas = new Map();
-    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push([it.transform[4], it.str]); });
-    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += its.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ') + '\n'; });
+    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push({x: it.transform[4], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str}); });
+    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += linhaPDF(its) + '\n'; });
   }
   if (txt.replace(/\s/g, '').length < 20) throw new Error('Este PDF não tem texto: parece escaneado (é uma imagem), e a calculadora não faz leitura de imagem. Envie a decisão em Word (.docx) ou em PDF gerado pelo editor de texto.');
   return juntaLinhas(txt);
@@ -90,7 +105,10 @@ const LISTA = String.raw`(?:n[ºo°]s?\.?\s*)?${NUM}(?:\s*(?:,\s*e|,|e)\s*${NUM}
 const RX_ITENS = new RegExp(String.raw`(\bite(?:m|ns)|\bn[uú]meros?|\bn[ºo°]s\.?)(?:\s*[,:]\s*|\s+)(${LISTA})`, 'gi');
 function citacoesItens(cl) {
   const out = []; const n = norm(cl);
-  for (const m of cl.matchAll(RX_ITENS)) {
+  /* "itens 7 (Retardar ...), 9 (Deixar de ...) e 40 (...)": a descrição entre parênteses depois do número vira espaço
+     (mesmo tamanho, para não mudar as posições) e a lista fica "itens 7, 9 e 40" */
+  const semDesc = cl.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“][^()]{2,400}\))/g, (m, a, b) => a + ' '.repeat(b.length));
+  for (const m of semDesc.matchAll(RX_ITENS)) {
     if (/^n/i.test(m[1]) && !/anexo|\brde\b|regulamento disciplinar/.test(n.slice(Math.max(0, m.index - 120), m.index + m[0].length + 60))
       && !/\b(?:n|d|a)[oa]s\s*$/.test(n.slice(Math.max(0, m.index - 6), m.index))) continue;
     out.push({index: m.index, fim: m.index + m[0].length, lista: m[2]});
@@ -136,10 +154,11 @@ function penas(base, exigeCtx) {
       || /\b(anterior\w*|reincid\w*|ficha|registrad\w*|ja foi punid|fatd n)/.test(frase))) continue;
     const w = mp[1], tipo = /pris|pres/.test(w) ? 'pri' : /deten|detid/.test(w) ? 'det' : /imped/.test(w) ? 'imp' : /repre/.test(w) ? 'rep' : 'adv';
     const dep = base.slice(mp.index + w.length);
-    const ext = /^.{0,80}?(?:por|de|pelo prazo de)\s+(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\b\s*(?:\(\s*0?\d{1,2}\s*\)\s*)?dias?\b/.exec(dep);
-    const dm = ext || /^.{0,80}?por\s+0?(\d{1,2})\s*\(/.exec(dep) || /^.{0,80}?(?:por|de|pelo prazo de)\s+0?(\d{1,2})\s*(?:\([^)]{0,40}\)\s*)?dias?\b/.exec(dep)
+    const ext = /^[\s\S]{0,80}?(?:por|de|pelo prazo de)\s+(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\b\s*(?:\(\s*0?\d{1,2}\s*\)\s*)?dias?\b/.exec(dep);
+    const dm = ext || /^[\s\S]{0,80}?por\s+0?(\d{1,2})\s*\(/.exec(dep) || /^[\s\S]{0,80}?(?:por|de|pelo prazo de)\s+0?(\d{1,2})\s*(?:\([^)]{0,40}\)\s*)?dias?\b/.exec(dep)
       || /\b0?(\d{1,2})\s*(?:\([^)]{0,40}\)\s*)?dias?\s+de\s+(?:punicao\s+de\s+)?$/.exec(antes.slice(-60))
       || /\(\s*0?(\d{1,2})\s*\)\s*dias?\s+de\s+(?:punicao\s+de\s+)?$/.exec(antes.slice(-60))
+      || /\b0?(\d{1,2})\s*\(\s*[a-z\s]{2,20}\s+dias?\s*\)\s*de\s+(?:punicao\s+de\s+)?$/.exec(antes.slice(-60))
       || /\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\s+dias?\s+de\s+$/.exec(antes.slice(-40));
     const dias = ['pri', 'det', 'imp'].includes(tipo) && dm ? (EXT[dm[1]] || Number(dm[1])) : null;
     const item = /^[^.;]{0,80}?\bite(?:m|ns)\s+(?:n[ºo°]\s*)?(\d{1,3})/.exec(dep);
@@ -149,9 +168,19 @@ function penas(base, exigeCtx) {
   }
   return aps;
 }
+/* Texto com acentos soltos ("REPREENS Ã O", "transgress õ es", "M É DIA"), de PDF gerado de forma irregular: só corrige
+   quando o padrão se repete no documento. ã, õ, ç, â, ê, í, ú, ô nunca são palavras sozinhas; depois de á, â, ê, í, ú, ô o pedaço
+   seguinte não é colado quando é uma palavra curta comum ("est á de"). */
+function juntaAcentos(s) {
+  if ((s.match(/[A-Za-z] [ãõçÃÕÇâêíúôÂÊÍÚÔ]+ [A-Za-z]/g) || []).length < 2) return s;
+  const PAR = /^(?:de|do|da|dos|das|a|o|e|as|os|em|no|na|um|uma|se|que|por|foi|com|ser|sem|ao|aos|para|nao|não|mais|ja|já|sao|são)$/i;
+  return s.replace(/([A-Za-zÀ-ÿ]+)((?: [ãõçÃÕÇâêíúôáÂÊÍÚÔÁ]+(?=[ .,;:)!?\n]|$))+)(?: ([A-Za-zÀ-ÿ]+))?/g,
+    (m, a, meio, b) => a + meio.replace(/ /g, '') + (b === undefined ? '' : !/[ãõçÃÕÇ]$/.test(meio) && PAR.test(b) ? ' ' + b : b))
+    .replace(/(^|[^A-Za-zÀ-ÿ])([B-DF-HJ-NP-TV-Zb-df-hj-np-tv-z]) ([éÉ]) ([A-Za-z]{2,})/g, '$1$2$3$4');
+}
 function analisar(texto, ent, ehNota) {
   ent = ent || (typeof ENT !== 'undefined' ? ENT : null) || (typeof window !== 'undefined' && window.SYSPAD_CALC ? window.SYSPAD_CALC.ENT : null);
-  const t = texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' ')
+  const t = juntaAcentos(texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' '))
     /* leitura óptica (OCR) troca o I por l: "art. 20, li" = II, "Ill" = III, só logo depois de art. 19/20 ou de "inciso" */
     .replace(/((?:art\.?\s*(?:19|20)\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?|\bincisos?\s+))(lll|Ill|IIl|IlI|lII|li|Il|lI|ll)\b/g, (m, a, r) => a + r.replace(/[li]/g, 'I'));
   const T = norm(t);
@@ -272,7 +301,7 @@ function analisar(texto, ent, ehNota) {
   for (let i = 0; i < linhas.length; i++) {
     const nb = norm(linhas[i]);
     const ehA = /agravantes?\b/.test(nb), ehT = /atenuantes?\b/.test(nb);
-    if (ehA !== ehT && /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:\s*$/.test(nb)) {
+    if (ehA !== ehT && /(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/.test(nb)) {
       const RX = ehA ? AGR_N : ATE_N, jun = [linhas[i]]; let achou = 0, j = i + 1;
       if (j < linhas.length && /^\s*(?:\d{1,2}\s*[-–).]\s*)?(?:nao ha|nao houve|nao constam?|nenhuma|inexist|nao se verifica)/.test(norm(linhas[j]))) { if (ehA) semAgrLista = true; blocos.push({txt: linhas[i] + ' ' + linhas[j]}); i = j; continue; }
       for (; j < linhas.length && j <= i + 10; j++) {
@@ -389,17 +418,23 @@ const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'i
 const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
 const AGRT = {a1: 'I (mau comportamento)', a2: 'II (faltas juntas)', a3: 'III (reincidência)', a4: 'IV (conluio)', a5: 'V (abuso de autoridade)', a6: 'VI, a (em serviço)', a7: 'VI, b (frente a subordinado)', a8: 'VI, c (premeditação)', a9: 'VI, d (frente à tropa)', a10: 'VI, e (frente ao público)'};
 const ATET = {t1: 'I (bom comportamento)', t2: 'II (serviços relevantes)', t3: 'III (evitar mal maior)', t4: 'IV (defesa própria ou de direitos)', t5: 'V (pouca prática do serviço)'};
-let lido = null, nota = null, fatdAuto = null;
+let lido = null, nota = null, fatdAuto = null, iiAuto = false;
 const descreve = a => a ? `${a.dias ? a.dias + ' (' + a.dias + ') ' : ''}${a.dias ? (a.dias === 1 ? 'dia de ' : 'dias de ') : ''}${TIPO[a.tipo]}`.replace(/^(\d+) \(\d+\) /, '$1 ') : '';
 function tipoDaConta(g) {
   if (g.degraus === 0) return {tipo: g.tamanho === 'grave' ? 'pri' : g.tamanho === 'media' ? 'rep' : 'adv', dias: g.tamanho === 'grave' ? 1 : null};
   return {tipo: g.tamanho === 'grave' ? 'pri' : g.tamanho === 'media' ? 'det' : 'imp', dias: g.dias};
 }
 function confere() {
-  const box = {set innerHTML(h) { $('decConf').innerHTML = h; if ($('decConf2')) $('decConf2').innerHTML = h; }};
+  const est = CALC.estado();
+  /* Agravante II somada pela conexão sem que a decisão a reconheça: a conta a inclui (art. 37, VII, e art. 20, II, do RDE)
+     e o SYSPAD recomenda que a decisão a reconheça expressamente (decisão do autor, 7 dez. 2026) */
+  const its = est.sel.map(id => (CALC.BYID[id] || {}).n).filter(Boolean);
+  const recII = iiAuto && (lido || nota) && est.kind === 'con' && its.length > 1 && est.agr.includes('a2')
+    ? `<div class="dc rec"><p><b>Recomendação de correção (agravante II).</b> A decisão reconhece mais de uma transgressão ligada entre si (itens ${its.join(', ').replace(/, (\d+)$/, ' e $1')}), mas não cita a circunstância agravante do art. 20, II, do RDE (prática simultânea ou conexão de duas ou mais transgressões). Na conexão, aplica-se punição única pela transgressão mais grave, e as demais funcionam como uma circunstância agravante (art. 37, VII, e art. 20, II, do RDE); por isso a conta do SYSPAD inclui a agravante II. Recomenda-se que a decisão reconheça expressamente essa agravante na dosimetria. Se a autoridade entender que as faltas não têm conexão, elas devem ser tratadas como independentes, com uma punição para cada uma (art. 37, VI).</p><p class="hint">A fixação da pena dentro da faixa legal cabe à autoridade, de forma motivada (art. 37 do RDE). Esta recomendação é apenas uma referência de conferência.</p></div>` : '';
+  const box = {set innerHTML(h) { h += recII; $('decConf').innerHTML = h; if ($('decConf2')) $('decConf2').innerHTML = h; }};
   const daDec = lido && lido.aplicada, daNota = nota && nota.aplicada;
   if (!daDec && !daNota) { box.innerHTML = ''; return; }
-  const est = CALC.estado(), fonte = daDec ? lido : nota, aps = fonte.aplicadas && fonte.aplicadas.length ? fonte.aplicadas : [fonte.aplicada];
+  const fonte = daDec ? lido : nota, aps = fonte.aplicadas && fonte.aplicadas.length ? fonte.aplicadas : [fonte.aplicada];
   const igual0 = (c, a) => c.tipo === a.tipo && (c.dias || null) === (a.dias || null);
   const notaTxt = !daDec ? `<p class="dc">Pena tirada da Nota de Punição (a decisão não traz a pena).</p>`
     : daNota && !igual0(lido.aplicada, nota.aplicada) ? `<p class="dc warn2"><b>A decisão e a Nota de Punição trazem penas diferentes:</b> ${esc(descreve(lido.aplicada))} na decisão; ${esc(descreve(nota.aplicada))} na nota. Conferi com a da decisão.</p>` : '';
@@ -525,6 +560,7 @@ function aplicar(r, texto) {
     ? ids.map(id => `item ${CALC.BYID[id].n}: ${NT[clsOf[id] || K[CALC.BYID[id].c]]}${clsOf[id] ? '' : ' (classificação-base)'}`).join('; ')
     : ids.length === 1 && clsOf[ids[0]] ? NT[clsOf[ids[0]]] : r.tamanho ? NT[r.tamanho] : 'não encontrado: ficou a classificação-base';
   const semII = multi && (r.ligacao || 'con') === 'con' && r.semAgr;
+  iiAuto = multi && (r.ligacao || 'con') === 'con' && !semII && !r.agr.includes('a2');
   if (semII) r.avisos.push((r.daNota && r.daNota.length ? 'A decisão ou a Nota de Punição diz' : 'A decisão diz') + ' que não há agravantes: a agravante II (faltas ligadas) ficou desmarcada. Pela regra do art. 37, VII, as outras faltas ligadas contam como agravante; se for o caso, marque a II no passo 3.');
   CALC.restaurar({sel: ids, clsOf, ovm, link: r.ligacao || 'con', agr: r.agr, ate: r.ate, mode: r.prep, motiv: r.prep === 'arit' ? '' : r.motivo, semII});
   if (r.comportamento && $('cmpAtual') && !$('cmpAtual').value) { $('cmpAtual').value = r.comportamento; $('cmpAtual').dispatchEvent(new Event('change')); }
@@ -532,7 +568,7 @@ function aplicar(r, texto) {
     li('Itens reconhecidos', r.itens.map(n => 'item ' + n).join(', ')),
     r.afastados.length ? li('Itens afastados', r.afastados.map(n => 'item ' + n).join(', ')) : '',
     li('Tamanho', tamTxt),
-    li('Agravantes (art. 20)', r.agr.length ? r.agr.map(a => AGRT[a]).join('; ') : 'nenhuma encontrada'),
+    li('Agravantes (art. 20)', [...r.agr.map(a => AGRT[a]), ...(iiAuto ? ['II (faltas juntas), somada pela conexão: a decisão não a cita'] : [])].join('; ') || 'nenhuma encontrada'),
     li('Atenuantes (art. 19)', r.ate.length ? r.ate.map(a => ATET[a]).join('; ') : 'nenhuma encontrada'),
     li('A conta ficou justa?', r.prep === 'agr' ? 'a decisão reconhece a preponderância das agravantes' : r.prep === 'ate' ? 'a decisão reconhece a preponderância das atenuantes' : 'sem preponderância declarada'),
     r.comportamento ? li('Comportamento citado', NIVEL[r.comportamento]) : '',
@@ -556,7 +592,7 @@ $('decArq').addEventListener('change', async e => {
     if ($('sFatd') && (r.fatd || $('sFatd').value === fatdAuto)) { $('sFatd').value = r.fatd || ''; fatdAuto = $('sFatd').value; $('sFatd').dispatchEvent(new Event('input')); }
     if (r.fatd && $('sAno')) $('sAno').value = r.fatd.split('/')[1];
     if (r.absolvicao) {
-      CALC.limpar(); CALC.semPunicao('decisão absolutória (absolvição ou arquivamento): não há punição a calcular.'); lido = r;
+      iiAuto = false; CALC.limpar(); CALC.semPunicao('decisão absolutória (absolvição ou arquivamento): não há punição a calcular.'); lido = r;
       $('decLista').innerHTML = [
         li('Resultado', '<b>decisão absolutória: sem punição</b>'),
         r.itens.length || r.afastados.length ? li('Itens citados', [...r.itens, ...r.afastados].sort((a, b) => a - b).map(n => 'item ' + n).join(', ')) : ''
@@ -600,6 +636,6 @@ if ($('notaArq')) $('notaArq').addEventListener('change', async e => {
     st.textContent = 'Não foi possível ler a Nota de Punição. ' + msg;
   } finally { e.target.value = ''; confere(); }
 });
-$('decLimpar').addEventListener('click', () => { lido = null; nota = null; if ($('notaLido')) $('notaLido').textContent = ''; window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: false}})); $('decRes').hidden = true; $('decLido').textContent = ''; CALC.limpar(); });
+$('decLimpar').addEventListener('click', () => { lido = null; nota = null; iiAuto = false; if ($('notaLido')) $('notaLido').textContent = ''; window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: false}})); $('decRes').hidden = true; $('decLido').textContent = ''; CALC.limpar(); });
 CALC.aoMudar(confere);
 })();
