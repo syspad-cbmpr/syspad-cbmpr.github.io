@@ -6,7 +6,7 @@
 const norm = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ROM = {I: 1, II: 2, III: 3, IV: 4, V: 5, VI: 6, VII: 7, VIII: 8, IX: 9, X: 10};
 const NEG = /(afast|nao\s+(?:se\s+)?(?:sao|e|foi|foram|ficou|ficaram|restou|restaram|reconhec|configur|caracteriz|identific|prov|incide|ha\b|houve|se aplica|correspond)|absolv|improced|insubsist|arquiv|exclu[ií]|descaracteriz|rejeit)/;
-const POS = /(reconhecendo|incorr|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
+const POS = /(reconhecendo|incorr|incidi(?:u|ndo|r)\b|reconhece-se|reconhec|configura|caracteriza|incurs|infring|tipific|transgrediu|enquadr|contrari|violou|violacao|pratica da transgressao|(?<!im)procedente|punid|classific)/;
 
 /* ---------- pdf.js: cópia local (vendor/), com o CDN como reserva ---------- */
 async function carregaPdfjs() {
@@ -107,7 +107,7 @@ function citacoesItens(cl) {
   const out = []; const n = norm(cl);
   /* "itens 7 (Retardar ...), 9 (Deixar de ...) e 40 (...)": a descrição entre parênteses depois do número vira espaço
      (mesmo tamanho, para não mudar as posições) e a lista fica "itens 7, 9 e 40" */
-  const semDesc = cl.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“][^()]{2,400}\))/g, (m, a, b) => a + ' '.repeat(b.length));
+  const semDesc = cl.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“][^()]{2,400}\))(?=(\s*)(\d)?)/g, (m, a, b, sp, dig) => a + (dig ? ',' + ' '.repeat(b.length - 1) : ' '.repeat(b.length)));
   for (const m of semDesc.matchAll(RX_ITENS)) {
     if (/^n/i.test(m[1]) && !/anexo|\brde\b|regulamento disciplinar/.test(n.slice(Math.max(0, m.index - 120), m.index + m[0].length + 60))
       && !/\b(?:n|d|a)[oa]s\s*$/.test(n.slice(Math.max(0, m.index - 6), m.index))) continue;
@@ -180,7 +180,7 @@ function juntaAcentos(s) {
 }
 function analisar(texto, ent, ehNota) {
   ent = ent || (typeof ENT !== 'undefined' ? ENT : null) || (typeof window !== 'undefined' && window.SYSPAD_CALC ? window.SYSPAD_CALC.ENT : null);
-  const t = juntaAcentos(texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' '))
+  const t = juntaAcentos(texto.replace(/ /g, ' ').replace(/[ \t]+/g, ' ')).replace(/\bartigos?\s+(?=\d)/gi, 'art. ')
     /* leitura óptica (OCR) troca o I por l: "art. 20, li" = II, "Ill" = III, só logo depois de art. 19/20 ou de "inciso" */
     .replace(/((?:art\.?\s*(?:19|20)\s*,?\s*(?:inc(?:iso)?s?\.?\s*)?|\bincisos?\s+))(lll|Ill|IIl|IlI|lII|li|Il|lI|ll)\b/g, (m, a, r) => a + r.replace(/[li]/g, 'I'));
   const T = norm(t);
@@ -195,7 +195,7 @@ function analisar(texto, ent, ehNota) {
   const somar = (txt, pesoPos, pesoNeg) => {
     for (const cl of clausulas(txt)) {
       const n = norm(cl);
-      if (/em tese/.test(n)) continue;
+      if (/em tese|in thesi/.test(n)) continue;
       for (const m of citacoesItens(cl)) {
         const depois = cl.slice(m.fim, m.fim + 40);
         if (/^\s*(?:,\s*)?(?:d[oa]s?\s+)?(?:art|§|inciso|al[ií]nea|parte|documento|despacho|relat|boletim|of[ií]cio|memorando|requerimento|termo|portaria|lei|decreto|edital|nota)/i.test(depois) && !/^\s*(?:,\s*)?(?:d[oa]s?\s+)?anexo/i.test(depois)) continue;
@@ -225,7 +225,7 @@ function analisar(texto, ent, ehNota) {
       const aqui = m[2].replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
       if (ini.length < 8 || !aqui.startsWith(ini)) continue;
       const jan = nt.slice(Math.max(0, m.index - 200), m.index + m[0].length);
-      const sg = /em tese/.test(jan.slice(-260)) ? 0 : polaridade(jan, jan.length - m[0].length, jan.length);
+      const sg = /em tese|in thesi/.test(jan.slice(-260)) ? 0 : polaridade(jan, jan.length - m[0].length, jan.length);
       const v = score.get(k) || {pos: 0, neg: 0, vistos: 0};
       v.vistos++; if (sg < 0) v.neg += pn; else v.pos += pp;
       score.set(k, v);
@@ -313,6 +313,11 @@ function analisar(texto, ent, ehNota) {
       }
       if (achou >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); i = j - 1; continue; }
       if (achou) { blocos.push({txt: jun.join('; '), lista: ehA ? 'A' : 'T'}); i = j - 1; continue; }
+      /* a própria linha do título traz a lista ("são circunstâncias agravantes: III - a reincidência...; VI - ... a) Durante...") */
+      const depoisDoisPontos = nb.slice(nb.search(/(?:agravantes?|atenuantes?)\b[^.;]{0,60}:/)).replace(/^[^:]*:/, '');
+      const naLinha = RX.filter(([, rx]) => rx.test(depoisDoisPontos)).length;
+      if (naLinha >= (ehA ? 6 : 5)) { r.avisos.push(`A ${ehA ? 'lista de agravantes' : 'lista de atenuantes'} parece transcrever o artigo inteiro: não marquei nenhuma por ela. Confira no passo 3.`); continue; }
+      if (naLinha) { blocos.push({txt: linhas[i], lista: ehA ? 'A' : 'T'}); continue; }
     }
     blocos.push({txt: linhas[i]});
   }
@@ -435,10 +440,17 @@ function confere() {
   const box = {set innerHTML(h) { h += recII; if ($('decConf2')) { $('decConf2').innerHTML = h; $('decConf').innerHTML = h ? '<p class="hint">Conferência da pena: veja no quadro do resultado, ao lado.</p>' : ''; } else $('decConf').innerHTML = h; }};
   const daDec = lido && lido.aplicada, daNota = nota && nota.aplicada;
   if (!daDec && !daNota) { box.innerHTML = ''; return; }
-  const fonte = daDec ? lido : nota, aps = fonte.aplicadas && fonte.aplicadas.length ? fonte.aplicadas : [fonte.aplicada];
   const igual0 = (c, a) => c.tipo === a.tipo && (c.dias || null) === (a.dias || null);
+  /* penas diferentes na decisão e na nota: vale a da Nota de Punição, que é o ato do qual cabe recurso (decisão do autor, 7 dez. 2026) */
+  const difere = daDec && daNota && !igual0(lido.aplicada, nota.aplicada) && !(lido.aplicada.tipo === nota.aplicada.tipo && !lido.aplicada.dias);
+  const fonte = daDec && !difere ? lido : nota;
+  let aps = fonte.aplicadas && fonte.aplicadas.length ? fonte.aplicadas : [fonte.aplicada];
+  /* a decisão cita a punição sem os dias ("aplicar a detenção") e a nota traz os dias da mesma punição: valem os dias da nota */
+  const diasDaNota = daDec && daNota && aps.length === 1 && lido.aplicada.tipo === nota.aplicada.tipo && !lido.aplicada.dias && nota.aplicada.dias;
+  if (diasDaNota) aps = [{...lido.aplicada, dias: nota.aplicada.dias}];
   const notaTxt = !daDec ? `<p class="dc">Pena tirada da Nota de Punição (a decisão não traz a pena).</p>`
-    : daNota && !igual0(lido.aplicada, nota.aplicada) ? `<p class="dc warn2"><b>A decisão e a Nota de Punição trazem penas diferentes:</b> ${esc(descreve(lido.aplicada))} na decisão; ${esc(descreve(nota.aplicada))} na nota. Conferi com a da decisão.</p>` : '';
+    : diasDaNota ? `<p class="dc">A decisão não traz os dias da ${esc(TIPO[lido.aplicada.tipo])}: usei os da Nota de Punição (${esc(descreve(nota.aplicada))}).</p>`
+    : difere ? `<p class="dc warn2"><b>A decisão e a Nota de Punição trazem penas diferentes.</b> Decisão: ${esc(descreve(lido.aplicada))}. Nota de Punição: ${esc(descreve(nota.aplicada))}. A conferência abaixo usa a pena da Nota de Punição, que é o ato do qual cabe recurso. Recomenda-se retificar o documento que estiver em desacordo.</p>` : '';
   const box0 = box; const boxN = {set innerHTML(h) { box0.innerHTML = notaTxt + h; }};
   const igual = (c, a) => c.tipo === a.tipo && (c.dias || null) === (a.dias || null);
   /* limites legais, valem para qualquer decisão: impedimento até 10 dias; detenção e prisão até 30 (art. 24, parágrafo único, do RDE) */
@@ -503,6 +515,8 @@ function mesclar(d, n) {
   else if (barrados.length) r.avisos.push(`A Nota de Punição cita o item ${lista(barrados)}, que a decisão afasta: ficou de fora. Confira no passo 1.`);
   const tD = d.tamDecl || d.tamanho, tN = n.tamDecl || n.tamanho;
   if (!tD && tN) { r.tamDecl = n.tamDecl; r.tamanho = n.tamanho; r.motivoTamanho = n.motivoTamanho; r.daNota.push('tamanho'); }
+  /* a classificação DECLARADA pela autoridade ("Classifico ... como MÉDIA") vale mais que um tamanho só citado no texto */
+  else if (!d.tamDecl && n.tamDecl) { if (tD !== n.tamDecl) r.avisos.push(`A Nota de Punição classifica a falta como ${NT[n.tamDecl]}; a decisão só cita ${NT[tD]} sem a classificar. Ficou a da nota.`); r.tamDecl = n.tamDecl; r.tamanho = n.tamDecl; r.motivoTamanho = n.motivoTamanho; r.daNota.push('tamanho'); }
   else if (tD && tN && tD !== tN) r.avisos.push(`A decisão classifica a falta como ${NT[tD]} e a Nota de Punição, como ${NT[tN]}. Ficou a da decisão.`);
   const nomesA = a => a.map(x => AGRT[x]).join('; '), nomesT = a => a.map(x => ATET[x]).join('; ');
   const agrN = n.agr.filter(x => !d.agr.includes(x)), agrD = d.agr.filter(x => !n.agr.includes(x));
