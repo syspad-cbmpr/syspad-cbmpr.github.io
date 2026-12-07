@@ -97,7 +97,7 @@ function juntaLinhas(txt) {
   ls.forEach((l, i) => {
     const prox = ls[i + 1] || '';
     const fecha = /[.;:!?]["”)]?$/.test(l) && !FIM_ABREV.test(l) && !/\.\.\.\)?$|…\)?$/.test(l);
-    const abre = /^\s*(?:[a-z]\)|\d{1,2}\.\s|[IVX]{1,4}\s*[–-]\s)/.test(prox);
+    const abre = /^\s*(?:[a-z]\)|\d{1,2}\.\s|[IVX]{1,4}\s*[–-]\s|[a-h]\.\s+[A-ZÀ-Ý])/.test(prox);
     if (/-$/.test(l) && /^\s*[a-zà-ú]/.test(prox) && !/\s-$/.test(l)) { out += l; return; } // palavra hifenizada
     const segue = /;$/.test(l) && (/^\s*[a-zà-ú]/.test(prox) || /^\s*(?:incisos?|al[ií]neas?|letras?)\b/i.test(prox)) && !abre; // "inciso II;" + "inciso VI ...": a enumeração continua
     out += l + ((fecha && !segue) || abre || !prox ? '\n' : ' ');
@@ -115,11 +115,13 @@ function numeros(lista) { return (lista.match(/\d{1,3}/g) || []).map(Number).fil
 const NUM = String.raw`0*\d{1,3}(?!\d|\s*\/\s*\d)`;
 const LISTA = String.raw`(?:n[ºo°]s?\.?\s*)?${NUM}(?:\s*(?:,\s*e|,|e)\s*${NUM})*`;
 const RX_ITENS = new RegExp(String.raw`(\bite(?:m|ns)|\bn[uú]meros?|\bn[ºo°]s\.?)(?:\s*[,:]\s*|\s+)(${LISTA})`, 'gi');
+/* descrição entre parênteses depois do número do item vira espaço (mesmo tamanho, para não mudar as posições) */
+const semDescricao = c => c.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“](?:[^()]|\([^()]{0,80}\)){2,700}\))(?=(\s*)(\d)?)/g, (m, a, b, sp, dig) => a + (dig ? ',' + ' '.repeat(b.length - 1) : ' '.repeat(b.length)));
 function citacoesItens(cl) {
   const out = []; const n = norm(cl);
   /* "itens 7 (Retardar ...), 9 (Deixar de ...) e 40 (...)": a descrição entre parênteses depois do número vira espaço
      (mesmo tamanho, para não mudar as posições) e a lista fica "itens 7, 9 e 40" */
-  const semDesc = cl.replace(/(\b\d{1,3})(\s*\([A-Za-zÀ-ÿ"“][^()]{2,400}\))(?=(\s*)(\d)?)/g, (m, a, b, sp, dig) => a + (dig ? ',' + ' '.repeat(b.length - 1) : ' '.repeat(b.length)));
+  const semDesc = semDescricao(cl);
   for (const m of semDesc.matchAll(RX_ITENS)) {
     if (/^n/i.test(m[1]) && !/anexo|\brde\b|regulamento disciplinar/.test(n.slice(Math.max(0, m.index - 120), m.index + m[0].length + 60))
       && !/\b(?:n|d|a)[oa]s\s*$/.test(n.slice(Math.max(0, m.index - 6), m.index))) continue;
@@ -129,7 +131,7 @@ function citacoesItens(cl) {
 }
 function romanos(lista) { return (lista.match(/\b(?:VIII|VII|VI|IV|IX|V|III|II|I|X)\b/g) || []).map(r => ROM[r]); }
 function polaridade(cl, ini, fim) {
-  const n = norm(cl); let melhor = null;
+  const n = norm(semDescricao(cl)); let melhor = null; // palavras do texto do item ("não haja tipificação") não dizem se ele foi reconhecido
   /* verbo depois da citação que já tem o seu próprio item logo em seguida ("... quanto ao item 52 e o condeno pelo item 40"):
      vale para esse outro item, não para o atual */
   const outras = citacoesItens(cl).map(c => c.index).filter(i => i >= fim);
@@ -171,6 +173,13 @@ function penas(base, exigeCtx) {
     const frase = antes.slice(-140).split(/[.;]\s/).pop();
     if (/\b(?:foi|fora|havia sido|ja) punid|punicoes? anteriores?|punicao anterior|anteriormente punid|reincidente (?:com|por|em)|registrad\w* (?:na|em) (?:sua )?ficha|ja (?:sofreu|recebeu)|\bsendo a (?:primeira|segunda|terceira|quarta|ultima|mais recente)|\bhistorico\b|\bantecedentes?\b|\bregistra\w*\b[^.;]{0,60}\bpunic|\bassentamentos\b|folha de alteracoes|ficha disciplinar|\bconsta(?:m|va)?\b[^.;]{0,40}\b(?:pena|punic)|\bpossu\w+\b[^.;]{0,30}\b(?:pena|punic)/.test(frase)
       && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|resolv\w*|impo(?:nho|r))\b/.test(frase.slice(frase.search(/\b(?:foi|fora|havia sido|ja) punid|anterior|reincidente|registrad|ja (?:sofreu|recebeu)|sendo a |historico|antecedente|registra|assentamentos|folha de alteracoes|ficha disciplinar|\bconsta|\bpossu/)))) continue;
+    /* frase inteira sobre antecedentes, sem verbo de aplicar ("Antecedentes: impedimento disciplinar de 2 dias, BI nº 45/2019") */
+    { const ini = Math.max(antes.lastIndexOf('.'), antes.lastIndexOf(';'), antes.lastIndexOf('\n')), d0 = base.slice(mp.index), f0 = d0.search(/[.;\n]/);
+      const sent = antes.slice(ini + 1) + (f0 < 0 ? d0 : d0.slice(0, f0));
+      if (/antecedente|historico|anteriorment|\bja (?:foi|fora|sofreu|recebeu|cumpriu)|assentamentos|folha de alteracoes|ficha disciplinar|\bregistra|\bconsta|\bbi n|boletim|punicoes/.test(sent)
+        && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|impo(?:nho|r)|resolv\w*)\b/.test(sent)) continue; }
+    /* linha de histórico com a data antes da pena ("12/03/2015 – impedimento disciplinar – 2 dias") */
+    if (/\b\d{1,2}\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}\s*[-–—:,)]?\s*(?:\w+\s+){0,3}$/.test(antes.slice(-40)) && !/\b(?:fica|aplic\w*|decid\w*|pun(?:o|ir)|impo(?:nho|r)|resolv\w*)\b/.test(antes.slice(-40))) continue;
     /* pena seguida da data em que foi aplicada ("detenção, em 27 jul. 11", "prisão em 10/03/2019"): punição antiga do histórico */
     if (/^\W{0,3}[^.;]{0,40}?(?<!contar |partir |prazo )\b(?:em|de|no dia|na data de)\s+\d{1,2}(?:\s*\/\s*\d{1,2}\s*\/\s*\d{2,4}|\s+(?:de\s+)?(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\w*\.?\s*(?:de\s+)?\d{2,4})/.test(base.slice(mp.index + mp[1].length, mp.index + mp[1].length + 80))) continue;
     if (exigeCtx && (!/\b(aplic\w*|decid\w*|resolv\w*|impon\w*|impost\w*|punid[oa]s?|punir|puno|pena|punicao|sancao)\b/.test(frase)
@@ -211,10 +220,10 @@ function achata(texto) {
     if (pal < 2.2) texto = texto.replace(/(\S)[ \t]*\n[ \t]*(?=(\S))/g, (m, a, b) => /[.!?]/.test(a) && /[A-ZÀ-Ý]/.test(b) ? a + '\n' : a + ' ');
   }
   /* quebra de linha dentro da descrição de um item entre parênteses ("9 (Deixar de cumprir ...\n... da classe) 40 (...)") */
-  for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\([A-Za-zÀ-ÿ"“][^()\n]{0,400})\n(?=[^()]{0,400}\))/g, '$1 '); }
+  for (let k = 0, ant = null; k < 10 && ant !== texto; k++) { ant = texto; texto = texto.replace(/(\b\d{1,3}\s*\([A-Za-zÀ-ÿ"“][^()\n]{0,700})\n(?=[^()]{0,700}\))/g, '$1 '); }
   texto = texto.replace(/([\d,])[ \t]*\n[ \t]*(?=\([A-Za-zÀ-ÿ"“])/g, '$1 ');
   /* pontuação dentro da descrição do item entre parênteses não fecha a frase (a lista de itens continua depois) */
-  texto = texto.replace(/(\b\d{1,3}\s*\()([A-Za-zÀ-ÿ"“][^()]{2,400})(\))/g, (m, a, b, c) => a + b.replace(/[.;:](?=\s|$)/g, ',').replace(/\s*\n\s*/g, ' ') + c);
+  texto = texto.replace(/(\b\d{1,3}\s*\()([A-Za-zÀ-ÿ"“](?:[^()]|\([^()]{0,80}\)){2,700})(\))/g, (m, a, b, c) => a + b.replace(/[.;:](?=\s|$)/g, ',').replace(/\s*\n\s*/g, ' ') + c);
   return texto.replace(/,[ \t]*\n[ \t]*(?=\d{1,3}(?![\d.)–—-]))/g, ', ');
 }
 function analisar(texto, ent, ehNota) {
@@ -236,7 +245,7 @@ function analisar(texto, ent, ehNota) {
   const somar = (txt, pesoPos, pesoNeg) => {
     for (const cl of clausulas(txt)) {
       const n = norm(cl);
-      if (/em tese|in thesi/.test(n)) continue;
+      if (/em tese|in thesi/.test(n) && !ehNota) continue; // na Nota de Punição, os itens citados são os da punição, mesmo com "in thesi"
       for (const m of citacoesItens(cl)) {
         const depois = cl.slice(m.fim, m.fim + 40);
         if (/^\s*(?:,\s*)?(?:d[oa]s?\s+)?(?:art|§|inciso|al[ií]nea|parte|documento|despacho|relat|boletim|of[ií]cio|memorando|requerimento|termo|portaria|lei|decreto|edital|nota)/i.test(depois) && !/^\s*(?:,\s*)?(?:d[oa]s?\s+)?anexo/i.test(depois)) continue;
@@ -276,7 +285,7 @@ function analisar(texto, ent, ehNota) {
         const jan = nt.slice(Math.max(0, m.index - 200), m.index + m[0].length);
         const it = Math.max(jan.lastIndexOf('em tese'), jan.lastIndexOf('in thesi'));
         /* "em tese" antes da lista, sem verbo de reconhecimento depois dele: a lista é transcrição da imputação */
-        sg = it >= 0 && !POS.test(jan.slice(it, jan.length - m[0].length)) ? 'tese' : polaridade(jan, jan.length - m[0].length, jan.length);
+        sg = it >= 0 && !ehNota && !POS.test(jan.slice(it, jan.length - m[0].length)) ? 'tese' : polaridade(jan, jan.length - m[0].length, jan.length);
       }
       const fimL = nt.indexOf('\n', pos); fimLista = fimL < 0 ? nt.length : fimL; sgLista = sg;
       if (sg === 'tese') continue; // transcrição que segue uma citação "em tese"/"in thesi": não é item reconhecido
@@ -321,7 +330,7 @@ function analisar(texto, ent, ehNota) {
   /* Classificação declarada pela autoridade ("CLASSIFICO a conduta como transgressão de natureza MÉDIA", "classifico a sua conduta
      como LEVE"): vale para a conduta inteira e prevalece sobre a classificação-base dos itens. A da conclusão prevalece. Se a frase
      cita um único item, vale só para ele. */
-  const rxDecl = /\b(?:re)?classific(?:o|a-se|am-se|ando|amos|ou)\b([^;]{0,200}?)\b(leve|media|grave)\b/g;
+  const rxDecl = /\b(?:re)?classific(?:o|a-se|am-se|ando|amos|ou|ar)\b([^;]{0,200}?)\b(leve|media|grave)\b/g;
   for (const [txt, so1] of [[corpo, true], [concl, false]]) for (const cl of clausulas(txt, true)) {
     const n = norm(cl);
     for (const m of n.matchAll(rxDecl)) {
@@ -333,6 +342,14 @@ function analisar(texto, ent, ehNota) {
       r.tamDecl = m[2];
     }
   }
+  /* dispositivo que qualifica a transgressão entre aspas ("transgressão disciplinar “leve”"): é a classificação da autoridade */
+  if (!r.tamDecl) for (const cl of clausulas(concl, true)) {
+    const m = /transgress\w*\s+(?:disciplinar\s+)?(?:de natureza\s+|como\s+)?["“'](leve|media|grave)["”']/.exec(norm(cl));
+    const its = new Set(); citacoesItens(cl).forEach(c => numeros(c.lista).forEach(k => its.add(k)));
+    if (m && its.size <= 1) { if (its.size === 1 && r.itens.includes([...its][0])) r.tamanhos[[...its][0]] = m[1]; else if (!its.size) r.tamDecl = m[1]; }
+  }
+  /* Nota de Punição (ou campo "Da classificação:") com um só tamanho e sem tamanho por item: é a classificação da conduta inteira */
+  if (!r.tamDecl && r.tamanho && !r.tamAmbiguo && !Object.keys(r.tamanhos).length && (ehNota || /\bclassificacao\s*:\s*[^.;\n]{0,40}\b(?:leve|media|grave)\b/.test(norm(t)))) r.tamDecl = r.tamanho;
   if (r.tamDecl) r.tamanho = r.tamDecl;
   if (r.tamanho) {
     const fr = clausulas(t).map(c => c.trim());
@@ -528,7 +545,7 @@ function analisar(texto, ent, ehNota) {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CALC = window.SYSPAD_CALC;
-window.SYSPAD_DEC = {analisar, docxTexto, juntaLinhas};
+window.SYSPAD_DEC = {analisar, docxTexto, juntaLinhas, achata, citacoesItens, clausulas};
 if (!CALC || !$('decArq')) return;
 const TIPO = {pri: 'prisão disciplinar', det: 'detenção disciplinar', imp: 'impedimento disciplinar', rep: 'repreensão', adv: 'advertência'};
 const NIVEL = {excepcional: 'Excepcional', otimo: 'Ótimo', bom: 'Bom', insuficiente: 'Insuficiente', mau: 'Mau'};
@@ -742,8 +759,13 @@ $('decArq').addEventListener('change', async e => {
     confere();
   } catch (er) {
     const msg = er && er.message ? (/invalid pdf|unexpected|password|corrupt|missing pdf/i.test(er.message) ? 'O PDF está corrompido, protegido por senha ou não é um PDF válido.' : er.message) : '';
-    lido = null; confere(); window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: false}}));
-    st.textContent = 'Não foi possível ler a decisão. ' + msg + ' Preencha os passos à mão.';
+    lido = null; window.dispatchEvent(new CustomEvent('syspad-dec', {detail: {lida: false}}));
+    /* decisão sem texto (escaneada) ou ilegível, com Nota de Punição já lida: os passos vêm da nota (itens, tamanho, circunstâncias e pena) */
+    if (nota && nota.itens.length) {
+      aplicar({...nota, penaDaNota: !!nota.aplicada}, ''); $('decRes').hidden = false;
+      st.textContent = 'Não foi possível ler a decisão. ' + msg + ' Os passos foram preenchidos pela Nota de Punição. Confira cada um.';
+    } else st.textContent = 'Não foi possível ler a decisão. ' + msg + ' Preencha os passos à mão.';
+    confere();
   } finally { e.target.value = ''; }
 });
 /* Nota de Punição: quando a pena não está na decisão ("sanção aplicada em apartado"), a pena vem da nota */
@@ -763,7 +785,7 @@ if ($('notaArq')) $('notaArq').addEventListener('change', async e => {
     /* com a decisão já lida: completa o que ela omite; sem a decisão: a nota preenche os passos sozinha */
     if (lido && lido.absolvicao && r.aplicada) { lido.absolvicao = false; lido.avisos.push('A decisão parece absolutória, mas a Nota de Punição aplica pena: segui a nota. Confira o dispositivo da decisão.');  if ($('decLido')) $('decLido').textContent = 'A decisão parecia absolutória, mas a Nota de Punição aplica pena: os passos foram preenchidos com a decisão e a nota. Confira cada um.'; }
     if (lido && !lido.absolvicao) aplicar(mesclar(lido, nota), texto);
-    else if (!lido && r.itens.length) { aplicar({...r, penaDaNota: !!r.aplicada}, texto); $('decRes').hidden = false; $('decLido').textContent = 'Passos preenchidos pela Nota de Punição (a decisão não foi enviada). Confira cada um.'; }
+    else if (!lido && r.itens.length) { aplicar({...r, penaDaNota: !!r.aplicada}, texto); $('decRes').hidden = false; $('decLido').textContent = 'Passos preenchidos pela Nota de Punição (sem decisão lida). Confira cada um.'; }
     const dif = lido && lido.fatd && r.fatd && Number(lido.fatd.split('/')[0]) + '/' + lido.fatd.split('/')[1] !== Number(r.fatd.split('/')[0]) + '/' + r.fatd.split('/')[1];
     st.textContent = `Nota de Punição lida: ${f.name}. ` + (r.aplicada ? `Pena: ${descreve(r.aplicada)}.` : 'Não encontrei a pena aplicada nesta nota.') + (dif ? ` Atenção: a nota é do FATD nº ${r.fatd} e a decisão, do FATD nº ${lido.fatd}. Confira se são do mesmo processo.` : '') + (!r.aplicada ? '' : lido && lido.aplicada ? ' A decisão já traz a pena; a nota serve para conferir.' : ' A conferência usa esta pena.');
   } catch (er) {
