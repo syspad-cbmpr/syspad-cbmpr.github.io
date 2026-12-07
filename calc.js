@@ -34,7 +34,7 @@ const dias=x=>`${n(x)} ${x===1?'dia':'dias'}`;
 const join=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' e '+a[a.length-1];
 const BYID=Object.fromEntries(ENT.map(x=>[x.id,x]));
 const AL='abcdefghijklmnopqrstuvwxyz';
-let tamEsc=false,sel=[],clsOf={},ovm={},fItems='T',fTable='T',fDlg='T',prinPick=null,a2Auto=false;
+let tamEsc=false,sel=[],clsOf={},ovm={},fItems='T',fTable='T',fDlg='T',prinPick=null,a2Auto=false,semII=false; // semII: a decisão nega agravantes e a II da conexão fica desmarcada
 const LS=[];const fire=()=>LS.forEach(f=>{try{f();}catch(e){console.error(e);}});
 let EXTRA='';
 /* tipo da punição ("de detenção disciplinar"): vermelho e do tamanho dos dias; encolhe só se uma palavra não couber na caixa */
@@ -129,9 +129,10 @@ function compute(s,mode){
  const plain=s.agr.filter(a=>a[0]!=='a2'),hasII=s.agr.some(a=>a[0]==='a2');
  if(sel.length>=2&&s.link==='con'){
   const P=principal(),others=sel.filter(id=>id!==P),k=others.length;
-  const na=plain.length+1,r=one(clsOf[P],na,s.ate.length,mode); // art. 20, II: uma agravante só, qualquer que seja o número de faltas conexas
-  const codes=AGR.filter(a=>s.agr.includes(a)||a[0]==='a2').map(a=>a[0]==='a2'?`II, ${k===1?'uma transgressão conexa':nf(k)+' transgressões conexas'}`:a[1]);
-  return {kind:'con',P,others,groups:[{key:P,r,codes}]};
+  const comII=hasII||!semII;
+  const na=plain.length+(comII?1:0),r=one(clsOf[P],na,s.ate.length,mode); // art. 20, II: uma agravante só, qualquer que seja o número de faltas conexas
+  const codes=AGR.filter(a=>s.agr.includes(a)||(a[0]==='a2'&&comII)).map(a=>a[0]==='a2'?`II, ${k===1?'uma transgressão conexa':nf(k)+' transgressões conexas'}`:a[1]);
+  return {kind:'con',P,others,comII,groups:[{key:P,r,codes}]};
  }
  const keys=sel.length?sel:['_'];
  const ag=keys.length>1?plain:s.agr;
@@ -152,15 +153,16 @@ const summary=res=>res.kind==='ind'?res.groups.map(g=>`item ${BYID[g.key].n}: ${
 
 function render(){
  // trava da agravante II na conexão (antes de ler o estado)
- const lockII=sel.length>=2&&((document.querySelector('input[name=link]:checked')||{}).value||'con')==='con';
+ const conM=sel.length>=2&&((document.querySelector('input[name=link]:checked')||{}).value||'con')==='con',lockII=conM&&!semII;
+ if(conM&&semII&&a2Auto){$('a2').checked=false;a2Auto=false;}
  if(lockII&&!$('a2').checked){$('a2').checked=true;a2Auto=true;}
  if(!lockII&&a2Auto){$('a2').checked=false;a2Auto=false;}
- const indII=sel.length>=2&&!lockII;
+ const indII=sel.length>=2&&!conM;
  if(indII&&$('a2').checked){$('a2').checked=false;a2Auto=false;}
  $('a2').disabled=lockII||indII;
  $('l-a2').classList.toggle('dis',indII);
  const s=st(),res=compute(s),g=res.groups[0],r=g.r,C=r.C;
- $('h-a2').textContent=indII?'Não se aplica: faltas independentes recebem uma punição cada (art. 37, VI).':lockII?`Marcada sozinha: ${res.others.length===1?'a outra falta':'as outras '+res.others.length+' faltas, juntas,'} sobe${res.others.length===1?'':'m'} 1 degrau, como uma agravante só (art. 37, VII, e art. 20, II).`:AGR[1][3];
+ $('h-a2').textContent=conM&&semII?'Desmarcada porque a decisão diz que não há agravantes. Pela regra, as outras faltas ligadas contam como agravante (art. 37, VII, e art. 20, II): marque se for o caso.':indII?'Não se aplica: faltas independentes recebem uma punição cada (art. 37, VI).':lockII?`Marcada sozinha: ${res.others.length===1?'a outra falta':'as outras '+res.others.length+' faltas, juntas,'} sobe${res.others.length===1?'':'m'} 1 degrau, como uma agravante só (art. 37, VII, e art. 20, II).`:AGR[1][3];
  $('l-a1').classList.toggle('dis',$('t1').checked);$('a1').disabled=$('t1').checked;
  $('l-t1').classList.toggle('dis',$('a1').checked);$('t1').disabled=$('a1').checked;
  // principal
@@ -223,7 +225,7 @@ function render(){
    ...res.groups.map(x=>`<b>Item ${BYID[x.key].n} (${x.r.C.nome}):</b> parte de ${x.r.C.base}; ${x.r.na} − ${x.r.nt} = ${sg(x.r.saldo)}; ${prep(x.r)}; ${x.r.deg} ${x.r.deg===1?'degrau':'degraus'}${x.r.corte?' (teto de 10 atingido)':''} → ${esc(x.r.full)}.`)].map(t=>`<li>${t}</li>`).join('');
  }else{
   $('steps').innerHTML=[
-   res.kind==='con'?`<b>Conexão:</b> punição única pela principal (item ${BYID[res.P].n}). As outras (${res.others.length===1?'item':'itens'} ${itemsTxt(res.others)}) sobem 1 degrau cada (art. 37, VII).`:null,
+   res.kind==='con'?`<b>Conexão:</b> punição única pela principal (item ${BYID[res.P].n}). As outras (${res.others.length===1?'item':'itens'} ${itemsTxt(res.others)}) ${res.comII?(res.others.length===1?'sobe':'sobem, juntas,')+' 1 degrau, como uma agravante só (art. 37, VII, e art. 20, II).':'não foram contadas como agravante, porque a decisão diz que não há agravantes.'}`:null,
    `<b>Tamanho:</b> ${C.nome}${sel.length?` (item ${BYID[g.key].n})`:''}. Faixa: ${C.faixa} (art. 37, I, “${C.al}”).`,
    `<b>Ponto de partida:</b> ${C.base}.`,
    `<b>Degrau:</b> ${C.max} ÷ 10 = ${C.step} ${C.step===1?'dia':'dias'} de ${C.unit}.`,
@@ -256,7 +258,7 @@ function formal(s,res){
  const g=res.groups[0],r=g.r,C=r.C,E=BYID[g.key];
  const agrT=r.na?`há ${r.na===1?'uma agravante':nf(r.na)+' agravantes'} (art. 20, ${join(g.codes)})`:'não há agravantes';
  const itT=E?` (item ${E.n} do Anexo I do RDE)`:'';
- const conT=res.kind==='con'?` Havendo conexão, ${res.others.length===1?`a transgressão do item ${BYID[res.others[0]].n} é considerada circunstância agravante`:`as transgressões dos itens ${itemsTxt(res.others)} são consideradas circunstâncias agravantes`} da principal (art. 37, VII, e art. 20, II, do RDE), computando-se a agravante do inciso II uma única vez, qualquer que seja o número de transgressões conexas.`:'';
+ const conT=res.kind==='con'&&!res.comII?` Havendo conexão, aplica-se punição única pela transgressão principal (art. 37, VII, do RDE).`:res.kind==='con'?` Havendo conexão, ${res.others.length===1?`a transgressão do item ${BYID[res.others[0]].n} é considerada circunstância agravante`:`as transgressões dos itens ${itemsTxt(res.others)} são consideradas circunstâncias agravantes`} da principal (art. 37, VII, e art. 20, II, do RDE), computando-se a agravante do inciso II uma única vez, qualquer que seja o número de transgressões conexas.`:'';
  return `Dosimetria. Classificada a transgressão${res.kind==='con'?' principal':''}${itT} como ${C.nome}${whyCls(g.key)}, a punição varia ${C.faixa} (art. 37, I, “${C.al}”, e art. 24, parágrafo único, do RDE). ${regua(C)}${conT} No caso, ${agrT} e ${ateT}, com saldo aritmético de ${sg(r.saldo)}.${pTxt(s,r)}${r.corte?' O saldo excede os dez patamares da faixa e fica limitado ao seu máximo (art. 24, parágrafo único, do RDE).':''} Resultado: ${r.full}${r.deg>0&&r.cls!=='grave'?', aplicada como punição única (art. 37, IV, do RDE)':''}.`;
 }
 function simple(s,res){
@@ -265,13 +267,13 @@ function simple(s,res){
   return `Ele cometeu ${sel.length} faltas sem ligação entre si. A lei manda dar uma punição para cada uma. Cada falta tem a sua régua: começa no mínimo do seu tamanho e cada coisa que piora sobe um degrau; cada coisa que ajuda apaga um degrau. Aqui houve ${s.agr.length} ${s.agr.length===1?'coisa que piora':'coisas que pioram'} e ${s.ate.length} ${s.ate.length===1?'que ajuda':'que ajudam'}. `+res.groups.map(x=>`Item ${BYID[x.key].n} (${x.r.C.nome}): ${x.r.full}.`).join(' ')+' A mesma régua vale para qualquer militar, e qualquer pessoa pode refazer esta conta.';
  }
  const g=res.groups[0],r=g.r,C=r.C,E=BYID[g.key];
- const conS=res.kind==='con'?`Ele cometeu ${sel.length} faltas ligadas entre si. A lei manda punir pela mais grave (item ${E.n}) e contar as outras, juntas, como uma coisa que piora (uma vez só). `:'';
+ const conS=res.kind==='con'?`Ele cometeu ${sel.length} faltas ligadas entre si. A lei manda punir pela mais grave (item ${E.n})${res.comII?' e contar as outras, juntas, como uma coisa que piora (uma vez só)':''}. `:'';
  return `${conS}A falta${E&&res.kind!=='con'?' (item '+E.n+' do Anexo I)':res.kind==='con'?' principal':''} foi considerada ${C.nome}. Para esse tamanho de falta, a régua começa em ${C.base} e vai até ${C.max} dias de ${C.unit}. A lei lista 10 coisas que pioram uma falta; dividindo ${C.max} por 10, cada coisa que piora vale um degrau de ${C.step} ${C.step===1?'dia':'dias'}. Cada coisa que ajuda apaga um degrau. Aqui houve ${r.na} ${r.na===1?'coisa que piora':'coisas que pioram'} e ${r.nt} ${r.nt===1?'que ajuda':'que ajudam'}: ${r.na} − ${r.nt} = ${sg(r.saldo)}.${pr(r)} Resultado: ${r.full}. A mesma régua vale para qualquer militar, e qualquer pessoa pode refazer esta conta.`;
 }
 function restaurar(d){
  d=d||{};
  document.querySelectorAll('#ctl input[type=checkbox]').forEach(i=>{i.checked=false;i.disabled=false;});
- sel=(d.sel||[]).filter(id=>BYID[id]);clsOf={};ovm={};a2Auto=false;tamEsc=!!d.tamEscolhido;
+ sel=(d.sel||[]).filter(id=>BYID[id]);clsOf={};ovm={};a2Auto=false;semII=!!d.semII;tamEsc=!!d.tamEscolhido;
  prinPick=sel.includes(d.prinPick)?d.prinPick:null;
  sel.forEach(id=>{clsOf[id]=d.clsOf&&CLS[d.clsOf[id]]?d.clsOf[id]:K2C[BYID[id].c];if(d.ovm&&d.ovm[id])ovm[id]=String(d.ovm[id]);});
  if(!sel.length)clsOf._=d.clsOf&&CLS[d.clsOf._]?d.clsOf._:'media';
@@ -285,7 +287,7 @@ function restaurar(d){
 const load=restaurar;
 function estado(){
  const s=st(),res=compute(s);
- return {informada:sel.length>0||tamEsc||s.agr.length>0||s.ate.length>0,tamEscolhido:tamEsc,sel:[...sel],clsOf:{...clsOf},ovm:{...ovm},prinPick,link:s.link,agr:s.agr.map(a=>a[0]),ate:s.ate.map(a=>a[0]),mode:s.mode,motiv:s.motiv,
+ return {informada:sel.length>0||tamEsc||s.agr.length>0||s.ate.length>0,tamEscolhido:tamEsc,sel:[...sel],clsOf:{...clsOf},ovm:{...ovm},prinPick,link:s.link,semII,agr:s.agr.map(a=>a[0]),ate:s.ate.map(a=>a[0]),mode:s.mode,motiv:s.motiv,
   kind:res.kind,principal:res.P||sel[0]||null,
   grupos:res.groups.map(g=>({item:g.key,tamanho:g.r.cls,degraus:g.r.deg,dias:g.r.deg===0?(g.r.cls==='grave'?1:0):g.r.deg*g.r.C.step,tipo:g.r.deg===0&&g.r.cls!=='grave'?g.r.C.base:g.r.C.unit,texto:g.r.full})),
   agrCodes:s.agr.map(a=>a[1]),ateCodes:s.ate.map(a=>a[1]),resumo:summary(res),txtF:$('txtF').value,txtS:$('txtS').value};
@@ -321,7 +323,7 @@ $('sizes').addEventListener('click',e=>{const t=e.target;if(t.type==='radio'&&t.
 $('sizes').addEventListener('change',e=>{const k=e.target.dataset.key;if(k){if(k==='_')tamEsc=true;clsOf[k]=e.target.value;drawSizes();render();}});
 $('sizes').addEventListener('input',e=>{const k=e.target.dataset.ov;if(k){ovm[k]=e.target.value.trim();const w=e.target.nextElementSibling;if(w&&w.classList.contains('warn'))w.classList.toggle('on',!ovm[k]);render();}});
 $('prin').addEventListener('change',e=>{prinPick=e.target.value;render();});
-$('ctl').addEventListener('change',e=>{const t=e.target;if(t.name==='item'||t.dataset.key||t.id==='prin')return;if(t.id==='a2')a2Auto=false;render();});
+$('ctl').addEventListener('change',e=>{const t=e.target;if(t.name==='item'||t.dataset.key||t.id==='prin')return;if(t.id==='a2'){a2Auto=false;if(t.checked)semII=false;}render();});
 $('ctl').addEventListener('input',e=>{if(e.target.id==='motiv')render();});
 $('bEx').addEventListener('click',()=>load(EX));
 $('bClr').addEventListener('click',()=>restaurar({}));
