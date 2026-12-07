@@ -345,6 +345,22 @@ body:not(.na-calc) .bar{display:none!important}
 .cmp details[open] summary{margin-bottom:10px}
 .cmp summary:hover{background:color-mix(in srgb,var(--red) 8%,var(--panel))}
 .cmp summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.prz label{display:block;margin:0 0 8px}
+.prz input[type=date],.prz textarea{width:100%;font:16px/1.4 Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--mute);border-radius:8px;padding:8px 10px;min-height:44px;box-sizing:border-box}
+.prz fieldset{border:1px solid var(--mute);border-radius:8px;margin:6px 0;padding:6px 12px}
+.prz legend{font:700 16px Barlow,sans-serif;padding:0 4px;color:var(--ink)}
+.przT{overflow-x:auto;margin:10px 0}
+.przT table{border-collapse:collapse;width:100%;font-size:15px}
+.przT th,.przT td{border-bottom:1px solid color-mix(in srgb,var(--mute) 40%,transparent);padding:8px 6px;text-align:left;vertical-align:top}
+.przT th,.przT td{background:none;color:var(--ink);font-weight:400}
+.przT th[scope=row]{font-weight:700;min-width:9em}
+.przT thead th{position:static;background:var(--navy);color:#fff;font:700 13px Montserrat,sans-serif}
+.przT tbody th{position:static;font-family:Barlow,sans-serif;font-size:15px}
+.przT tr.est{font-style:italic;color:var(--mute)}
+.przT tr.est b{color:var(--ink)}
+.przT small{color:var(--mute)}
+.przT .cai{color:var(--redt);font-style:normal}
+.przFim{margin:10px 0;padding:10px 14px;border:2px solid var(--red);border-radius:10px;background:color-mix(in srgb,var(--red) 6%,var(--panel))}
 .lim{margin:12px 0 4px;padding:12px 16px;border:2px solid var(--red);border-radius:10px;background:color-mix(in srgb,var(--red) 6%,var(--panel))}
 .lim .lt{font:800 18px Montserrat,sans-serif;color:var(--head);margin:0 0 6px}
 .lim ul{margin:6px 0 8px;padding-left:1.2em}.lim li{margin-bottom:4px}
@@ -557,6 +573,26 @@ body:not(.na-calc) .bar{display:none!important}
 <p class="lbl">Cancelamento previsto (art. 59)</p><ul class="steps" id="cmpCanc"></ul>
 <p class="hint">Estimativa de apoio. Considera o tempo como efetivo serviço e nenhuma nova punição. A reclassificação vale a partir da publicação do despacho (art. 51, § 9º). O cancelamento a pedido também exige bons serviços, conceito favorável do comandante e que a falta não atente contra a honra pessoal, o pundonor militar ou o decoro da classe (art. 59). Por analogia à Portaria nº 072-Cmt Ex, de 27 fev. 2003, a punição cancelada faz o militar voltar ao comportamento que tinha na data dela, se for melhor que o atual, a partir do cancelamento e sem efeito retroativo.</p>
 </details>
+</div>
+<div class="cmp prz" id="przBox" aria-live="off">
+<h3>Prazos recursais</h3>
+<p class="hint">Do pedido de reconsideração de ato aos recursos disciplinares (RDE, arts. 53 e 54). Prazos em dias úteis, de segunda a sexta, sem os feriados (Portaria do Comando-Geral nº 235/2024, art. 23, parágrafo único), contados a partir do dia seguinte. Os recursos têm efeito suspensivo (art. 20).</p>
+<div class="g3">
+<label>Ciência oficial da Nota de Punição publicada<input type="date" id="przCi"></label>
+<label>Protocolo do pedido de reconsideração (se houver)<input type="date" id="przPrP"></label>
+<label>Ciência da decisão do pedido (se houver)<input type="date" id="przDpC"></label>
+</div>
+<div id="przRecs"></div>
+<div class="btns"><button type="button" id="przMais">Mais um recurso</button><button type="button" id="przMenos">Tirar o último recurso</button><button type="button" id="przLimpa">Limpar datas</button></div>
+<details><summary>Feriados locais e pontos facultativos</summary>
+<p class="hint">Já ficam de fora os fins de semana e os feriados nacionais (inclusive a Sexta-feira da Paixão e o 20 de novembro). O Paraná não tem feriado estadual fixo.</p>
+<label class="ck"><input type="checkbox" id="przFac"> Não contar os pontos facultativos usuais do Estado (Carnaval, Corpus Christi, 28 de outubro e 19 de dezembro)</label>
+<label>Outras datas sem expediente (feriado municipal, data militar, expediente suspenso), no formato dd/mm/aaaa, separadas por vírgula<textarea id="przExtra" rows="2" placeholder="Ex.: 08/09/2026, 24/12/2026"></textarea></label>
+<p class="msg" id="przAviso" role="status"></p>
+</details>
+<div id="przOut"></div>
+<label>Texto dos prazos (para a Nota de Punição ou para orientar o militar)<textarea id="przTxt" readonly rows="6"></textarea></label>
+<div class="btns"><button type="button" id="przCp">Copiar prazos</button><span class="ok" id="przOk"></span></div>
 </div>
 <div class="out">
 <h3>Texto para a decisão</h3>
@@ -804,6 +840,7 @@ if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?
 <script src="calc.js?v=0.2.10"></script>
 <script src="comportamento.js?v=0.2.10"></script>
 <script src="decisao.js?v=0.2.10"></script>
+<script src="prazos.js?v=0.2.11"></script>
 <script src="syspad.js?v=0.2.10"></script>
 </body>
 </html>
