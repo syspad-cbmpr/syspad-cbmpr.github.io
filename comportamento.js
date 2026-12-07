@@ -115,6 +115,21 @@ function lerTexto(txt) {
   return r;
 }
 
+/* Junta os pedaços de uma linha do PDF. Pedaços colados (sem espaço visível entre eles) são partes da mesma palavra:
+   o editor às vezes grava o acento ou um dígito à parte ("REPREENS Ã O", "Nº 04 4 /2025"). */
+function linhaPDF(its) {
+  its.sort((a, b) => a.x - b.x);
+  let out = '', fim = null;
+  for (const it of its) {
+    if (fim === null) out = it.s;
+    else {
+      const cola = it.x - fim < it.h * 0.12 && /[A-Za-zÀ-ÿ0-9]$/.test(out) && /^[A-Za-zÀ-ÿ0-9]/.test(it.s);
+      out += (cola ? '' : ' ') + it.s;
+    }
+    fim = it.x + it.w;
+  }
+  return out;
+}
 async function lerPDF(file) {
   const pdfjs = await window.SYSPAD_PDF();
   const doc = await pdfjs.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
@@ -122,8 +137,8 @@ async function lerPDF(file) {
   for (let i = 1; i <= doc.numPages; i++) {
     const pg = await doc.getPage(i), tc = await pg.getTextContent();
     const linhas = new Map();
-    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push([it.transform[4], it.str]); });
-    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += its.sort((a, b) => a[0] - b[0]).map(x => x[1]).join(' ') + '\n'; });
+    tc.items.forEach(it => { if (!it.str) return; const y = Math.round(it.transform[5] / 3) * 3; if (!linhas.has(y)) linhas.set(y, []); linhas.get(y).push({x: it.transform[4], w: it.width || 0, h: it.height || Math.abs(it.transform[3]) || 10, s: it.str}); });
+    [...linhas.entries()].sort((a, b) => b[0] - a[0]).forEach(([, its]) => { txt += linhaPDF(its) + '\n'; });
   }
   if (txt.replace(/\s/g, '').length < 20) throw new Error('escaneado');
   return lerTexto(txt);
