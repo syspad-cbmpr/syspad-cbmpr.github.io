@@ -631,7 +631,7 @@ body:not(.na-calc) .bar{display:none!important}
 <div><h3>De onde vem a classificação de cada item?</h3><p>De uma classificação técnica sugerida pelo autor, apoiada nos arts. 16 a 22 do RDE, no modelo de valores de Rosário (2024) e no cotejo com o Regulamento Disciplinar da Brigada Militar do Rio Grande do Sul, conferida com a matriz de Fritola (2011). É referência, não norma.</p></div>
 <div><h3>Posso mudar a classificação-base?</h3><p>Pode, quando o caso concreto justificar. A calculadora pede o motivo e o coloca no texto da decisão. Se o fato afetar honra, pundonor ou decoro, a falta é sempre grave (art. 22).</p></div>
 <div><h3>Por que os itens 9 e 19 aparecem duas vezes?</h3><p>Porque cada um tem duas modalidades. O item 9 é média quando a violação afeta hierarquia, disciplina ou ética, e grave quando afeta honra, pundonor ou decoro (art. 22). O item 19 é média quando culposo e grave quando intencional. Escolha a linha que corresponde ao caso.</p></div>
-<div><h3>E se houver mais de uma transgressão?</h3><p>Marque todas no passo 1. Se estiverem ligadas entre si, a punição é uma só, pela mais grave, e cada uma das outras sobe um degrau (art. 37, VII, e art. 20, II). Se forem independentes, a calculadora faz uma conta para cada falta (art. 37, VI).</p></div>
+<div><h3>E se houver mais de uma transgressão?</h3><p>Marque todas no passo 1. Se estiverem ligadas entre si, a punição é uma só, pela mais grave, e as outras, juntas, sobem um degrau, como uma agravante só (art. 37, VII, e art. 20, II). Se forem independentes, a calculadora faz uma conta para cada falta (art. 37, VI).</p></div>
 <div><h3>O que conta como reincidência?</h3><p>Qualquer punição anterior válida, de qualquer tipo (art. 20, III). Não contam punições canceladas ou anuladas, nem processos em andamento.</p></div>
 <div><h3>Premeditação: escrever um documento conta?</h3><p>Só marque se houve planejamento além do próprio ato. Se a falta é justamente escrever o documento, a deliberação já faz parte do fato.</p></div>
 <div><h3>E o comportamento do militar?</h3><p>Use o passo 6: leia a ficha do SysCoger ou informe à mão. A calculadora aplica o art. 51 do RDE (advertência e impedimento não contam; repreensão vale meia detenção; detenção vale meia prisão; prisão acima de 20 dias leva ao mau), conta os prazos pelo art. 63 e prevê a melhoria e o cancelamento (art. 59). Nas dúvidas de cancelamento, usa por analogia a Portaria nº 072-Cmt Ex.</p></div>
@@ -781,15 +781,15 @@ body:not(.na-calc) .bar{display:none!important}
 </form></div>
 </dialog>
 <div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
-<script src="config.js?v=0.2.5" onerror="void 0"></script>
+<script src="config.js?v=0.2.6" onerror="void 0"></script>
 <script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
 if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
 if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?v=2.119.2"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
-<script src="ent.js?v=0.2.5"></script>
-<script src="calc.js?v=0.2.5"></script>
-<script src="comportamento.js?v=0.2.5"></script>
-<script src="decisao.js?v=0.2.5"></script>
-<script src="syspad.js?v=0.2.5"></script>
+<script src="ent.js?v=0.2.6"></script>
+<script src="calc.js?v=0.2.6"></script>
+<script src="comportamento.js?v=0.2.6"></script>
+<script src="decisao.js?v=0.2.6"></script>
+<script src="syspad.js?v=0.2.6"></script>
 </body>
 </html>
 
