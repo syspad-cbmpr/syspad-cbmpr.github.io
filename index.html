@@ -740,7 +740,7 @@ body:not(.na-calc) .bar{display:none!important}
 <input type="email" id="prEmail" maxlength="120" placeholder="E-mail" aria-label="E-mail" required>
 <input type="text" id="prCpf" inputmode="numeric" maxlength="14" placeholder="CPF (opcional)" aria-label="CPF (opcional)">
 <select id="prUn" aria-label="Unidade"></select>
-<select id="prPapel" aria-label="Papel"><option value="comandante">Comandante</option><option value="admin">Administrador</option></select>
+<select id="prPapel" aria-label="Papel"><option value="comandante">Comandante</option><option value="sjd">SJD (Seção de Justiça e Disciplina)</option><option value="admin">Administrador</option></select>
 <button type="submit" class="pri">Cadastrar</button></form>
 <p class="msg" id="prMsg" role="status"></p>
 <div class="scroll"><table class="tbl"><thead><tr><th>E-mail</th><th>CPF</th><th>Unidade</th><th>Papel</th><th>Situação</th><th></th></tr></thead><tbody id="aPre"></tbody></table></div>
@@ -753,6 +753,7 @@ body:not(.na-calc) .bar{display:none!important}
 <div class="box"><h3>Papéis</h3>
 <dl class="roles">
 <dt>Comandante</dt><dd>Usa a calculadora, salva casos da própria unidade e vê o histórico da própria unidade. Vê só o próprio cadastro.</dd>
+<dt>SJD</dt><dd>Oficial da Seção de Justiça e Disciplina. O mesmo acesso do comandante: usa a calculadora, salva casos da própria unidade e vê o histórico da própria unidade.</dd>
 <dt>Administrador</dt><dd>Tudo do comandante, mais o histórico de todas as unidades, o painel do piloto, os cadastros (com CPF), liberar pessoas e cadastrar unidades.</dd>
 <dt>Bloqueado</dt><dd>Não acessa mais o SYSPAD. Os casos que salvou continuam no histórico.</dd>
 </dl></div>
@@ -834,16 +835,16 @@ body:not(.na-calc) .bar{display:none!important}
 </form></div>
 </dialog>
 <div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
-<script src="config.js?v=0.2.22" onerror="void 0"></script>
+<script src="config.js?v=0.2.23" onerror="void 0"></script>
 <script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
 if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
 if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?v=2.119.2"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
-<script src="ent.js?v=0.2.22"></script>
-<script src="calc.js?v=0.2.22"></script>
-<script src="comportamento.js?v=0.2.22"></script>
-<script src="decisao.js?v=0.2.22"></script>
-<script src="prazos.js?v=0.2.22"></script>
-<script src="syspad.js?v=0.2.22"></script>
+<script src="ent.js?v=0.2.23"></script>
+<script src="calc.js?v=0.2.23"></script>
+<script src="comportamento.js?v=0.2.23"></script>
+<script src="decisao.js?v=0.2.23"></script>
+<script src="prazos.js?v=0.2.23"></script>
+<script src="syspad.js?v=0.2.23"></script>
 </body>
 </html>
 

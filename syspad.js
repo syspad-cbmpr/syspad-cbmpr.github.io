@@ -2,12 +2,12 @@
    Camada do piloto: login, histórico, casos semelhantes, painel e administração.
    Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
 (() => {
-const VERSAO = '0.2.22-piloto';
+const VERSAO = '0.2.23-piloto';
 const CFG = window.SYSPAD_CONFIG || {};
 const CALC = window.SYSPAD_CALC;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const PAPEIS = {pendente:'Aguardando liberação', comandante:'Comandante (própria unidade)', admin:'Administrador', bloqueado:'Bloqueado'};
+const PAPEIS = {pendente:'Aguardando liberação', comandante:'Comandante (própria unidade)', sjd:'SJD (própria unidade)', admin:'Administrador', bloqueado:'Bloqueado'};
 /* CPF: só números, com os dois dígitos verificadores conferidos (o banco confere de novo). */
 const soNum = s => String(s || '').replace(/\D/g, '');
 function cpfValido(c) {
@@ -102,7 +102,7 @@ async function carregaPerfil() {
   const {data, error} = await sb.from('perfis').select('*').eq('id', user.id).maybeSingle();
   if (error) throw error;
   me = data || {id: user.id, email: user.email, papel: 'pendente', nome: ''};
-  if (me.papel === 'comandante' && !me.unidade_id) me = Object.assign({}, me, {papel: 'pendente'}); // comandante sem unidade aguarda o admin
+  if ((me.papel === 'comandante' || me.papel === 'sjd') && !me.unidade_id) me = Object.assign({}, me, {papel: 'pendente'}); // comandante sem unidade aguarda o admin
   $('ubTxt').textContent = `${me.posto ? me.posto + ' ' : ''}${me.nome || me.email} · ${PAPEIS[me.papel] || me.papel}${me.unidade_id ? ' · ' + nomeUn(me.unidade_id) : ''}`;
   $('userBar').hidden = false;
   if (me.papel === 'pendente' || me.papel === 'bloqueado') {
@@ -417,7 +417,7 @@ function barras(lista, total) {
 }
 const conta = (arr, f) => { const m = new Map(); arr.forEach(x => [].concat(f(x)).forEach(k => m.set(k, (m.get(k) || 0) + 1))); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
 function desenhaPainel({casos, perfis, aval}) {
-  const ativos = perfis.filter(x => ['comandante', 'admin'].includes(x.papel)).length, pend = perfis.filter(x => x.papel === 'pendente').length;
+  const ativos = perfis.filter(x => ['comandante', 'sjd', 'admin'].includes(x.papel)).length, pend = perfis.filter(x => x.papel === 'pendente').length;
   const notas = aval.filter(x => x.ajudou), media = notas.length ? (notas.reduce((s, x) => s + x.ajudou, 0) / notas.length) : null;
   const mins = aval.filter(x => x.minutos), mmin = mins.length ? Math.round(mins.reduce((s, x) => s + x.minutos, 0) / mins.length) : null;
   const itensTodos = casos.flatMap(c => c.itens || []), mantidos = itensTodos.filter(i => i.tamanho === i.base).length;
@@ -456,7 +456,7 @@ async function abrirAdmin() {
   await carregaUnidades();
   const {data, error} = await sb.from('perfis').select('*').order('criado_em', {ascending: false});
   if (error) { $('aUsers').innerHTML = `<tr><td colspan="5">${esc(traduz(error))}</td></tr>`; return; }
-  const ordem = {pendente: 0, comandante: 1, admin: 2, bloqueado: 3};
+  const ordem = {pendente: 0, comandante: 1, sjd: 1, admin: 2, bloqueado: 3};
   perfisAdm = (data || []).sort((a, b) => ordem[a.papel] - ordem[b.papel]);
   $('aUsers').innerHTML = perfisAdm.map(p => `<tr${p.papel === 'pendente' ? ' class="pend"' : ''}>
     <td data-l="Pessoa"><b>${esc(p.posto ? p.posto + ' ' : '')}${esc(p.nome || '(sem nome)')}</b><br><small>${esc(p.email)}${p.funcao ? ' · ' + esc(p.funcao) : ''}</small></td>
@@ -477,7 +477,7 @@ $('aUsers').addEventListener('click', async e => {
   if (id !== me.id) upd.papel = pa;
   /* Pedido pendente: "Autorizar e liberar acesso" libera como comandante, salvo se o administrador escolheu outro papel. */
   if (b.dataset.libera && upd.papel === 'pendente') upd.papel = 'comandante';
-  if (upd.papel === 'comandante' && !upd.unidade_id) { $('ok-' + id).textContent = 'Escolha a unidade (para quem é de fora do CBMPR, use "Testador").'; return; }
+  if ((upd.papel === 'comandante' || upd.papel === 'sjd') && !upd.unidade_id) { $('ok-' + id).textContent = 'Escolha a unidade (para quem é de fora do CBMPR, use "Testador").'; return; }
   b.disabled = true;
   const {error} = await sb.from('perfis').update(upd).eq('id', id);
   b.disabled = false;
@@ -516,7 +516,7 @@ $('fPre').addEventListener('submit', async e => {
   e.preventDefault();
   const email = $('prEmail').value.trim().toLowerCase(), cpf = soNum($('prCpf').value), papel = $('prPapel').value, un = $('prUn').value;
   if (cpf && !cpfValido(cpf)) return msg($('prMsg'), 'CPF inválido. Confira os números ou deixe em branco.', 'erro');
-  if (papel === 'comandante' && !un) return msg($('prMsg'), 'Escolha a unidade do comandante.', 'erro');
+  if ((papel === 'comandante' || papel === 'sjd') && !un) return msg($('prMsg'), papel === 'sjd' ? 'Escolha a unidade da SJD.' : 'Escolha a unidade do comandante.', 'erro');
   const {data: novo, error} = await sb.from('pre_cadastros').insert({email, cpf: cpf || null, papel, unidade_id: un ? Number(un) : null}).select('usado_em').maybeSingle();
   if (error) return msg($('prMsg'), traduz(error), 'erro');
   $('fPre').reset();
