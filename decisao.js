@@ -610,7 +610,10 @@ function analisar(texto, ent, ehNota) {
   const absol = /\b(absolv(?:o|er|id[oa]s?|e-se|endo)|nao (?:restou|restaram|ficou|ficaram) (?:caracterizad|configurad|comprovad)\w*|julg(?:ar|o|a-se|ando)\s+improcedentes?)\b/.test(base)
     || (/\barquiv(?:amento|o o|e-se|em-se|ar o)\b/.test(baseArq) && !punitivo)
     /* arquivamento do próprio processo ou decisão de não punir: vale mesmo que o texto cite penas (faixa, pedido, histórico) */
-    || /\barquivamento\s+d[oae]s?\s+(?:present\w+\s+|referid\w+\s+|respectiv\w+\s+|mencionad\w+\s+)?(?:fatd|feito|processo|procedimento|formulario|autos|apuracao)|\b(?:deix\w+|deixo)\s+de\s+(?:imputar|punir|aplicar\s+(?:qualquer\s+)?(?:pena|punicao|sancao))|\bisent[oa]s?\s+de\s+(?:pena|punicao|responsabilidade)|\bdetermin\w*\s+o\s+arquivamento\b/.test(baseArq);
+    || /\barquivamento\s+d[oae]s?\s+(?:present\w+\s+|referid\w+\s+|respectiv\w+\s+|mencionad\w+\s+)?(?:fatd|feito|processo|procedimento|formulario|autos|apuracao)|\b(?:deix\w+|deixo)\s+de\s+(?:imputar|punir|aplicar\s+(?:qualquer\s+)?(?:pena|punicao|sancao))|\bisent[oa]s?\s+de\s+(?:pena|punicao|responsabilidade)|\bdetermin\w*\s+o\s+arquivamento\b/.test(baseArq)
+    /* "Arquivar sem resolução do mérito o FATD", "arquivo, por perda do objeto, o presente processo": complemento entre o verbo e o objeto */
+    || /\barquiv(?:ar|o|a-se|ando)\b[^.;\n]{0,80}?\b(?:o|a|os|as)\s+(?:present\w+\s+|referid\w+\s+|respectiv\w+\s+|mencionad\w+\s+)?(?:fatd|feito|processo|procedimento|formulario|autos|apuracao)\b/.test(baseArq)
+    || /\bsem\s+(?:resolucao|julgamento|analise|exame)\s+d[oe]\s+merito\b|\bperda\s+(?:superveniente\s+)?d[oe]\s+(?:objeto|interesse\s+(?:processual|de agir))\b/.test(baseArq);
   const proced = /\bjulg(?:ar|o|a-se|ando)\s+(?:parcialmente\s+)?procedentes?\b|\b(?<!im)procedentes?\s+em parte\b/.test(base);
   r.absolvicao = absol && !aps.length && !proced;
   r.apartado = !aps.length && /\b(em apartado|em separado|nota de punicao)\b/.test(base);
