@@ -735,7 +735,7 @@ body:not(.na-calc) .bar{display:none!important}
 <div class="scroll"><table class="tbl"><thead><tr><th>Pessoa</th><th>CPF</th><th>Unidade</th><th>Papel</th><th></th></tr></thead><tbody id="aUsers"></tbody></table></div>
 </div>
 <div class="box"><h3>Cadastrar comandante ou administrador</h3>
-<p class="hint">Cadastre o e-mail antes. Quando a pessoa pedir acesso com esse e-mail (e com o CPF, se você informar), ela entra liberada, sem esperar aprovação. A senha é criada pela própria pessoa.</p>
+<p class="hint">Normalmente não é preciso: a pessoa pede acesso no SYSPAD e você clica em "Autorizar e liberar acesso" na lista de usuários acima. Use este cadastro só para deixar alguém liberado antes do pedido. Se a pessoa já pediu, o cadastro vale na hora. Quando pedir acesso com esse e-mail (e com o CPF, se você informar), ela entra liberada. A senha é sempre criada pela própria pessoa. Para quem é de fora do CBMPR, use a unidade "Testador".</p>
 <form id="fPre" class="inline">
 <input type="email" id="prEmail" maxlength="120" placeholder="E-mail" aria-label="E-mail" required>
 <input type="text" id="prCpf" inputmode="numeric" maxlength="14" placeholder="CPF (opcional)" aria-label="CPF (opcional)">
@@ -834,16 +834,16 @@ body:not(.na-calc) .bar{display:none!important}
 </form></div>
 </dialog>
 <div class="bar" aria-hidden="true"><span>Punição</span><span id="barTxt"></span></div>
-<script src="config.js?v=0.2.21" onerror="void 0"></script>
+<script src="config.js?v=0.2.22" onerror="void 0"></script>
 <script>/* Sem config.js (como no artefato) ou com #demo no endereço: só a calculadora, sem login. */
 if (!window.SYSPAD_CONFIG || !window.SYSPAD_CONFIG.url || location.hash === '#demo') window.SYSPAD_CONFIG = {demo: true};
 if (!window.SYSPAD_CONFIG.demo) document.write('<script src="vendor/supabase.js?v=2.119.2"><\/script>'); /* supabase-js 2.119.2 (MIT), guardado junto do site */</script>
-<script src="ent.js?v=0.2.21"></script>
-<script src="calc.js?v=0.2.21"></script>
-<script src="comportamento.js?v=0.2.21"></script>
-<script src="decisao.js?v=0.2.21"></script>
-<script src="prazos.js?v=0.2.21"></script>
-<script src="syspad.js?v=0.2.21"></script>
+<script src="ent.js?v=0.2.22"></script>
+<script src="calc.js?v=0.2.22"></script>
+<script src="comportamento.js?v=0.2.22"></script>
+<script src="decisao.js?v=0.2.22"></script>
+<script src="prazos.js?v=0.2.22"></script>
+<script src="syspad.js?v=0.2.22"></script>
 </body>
 </html>
 
