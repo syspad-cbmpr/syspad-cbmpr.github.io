@@ -2,7 +2,7 @@
    Camada do piloto: login, histórico, casos semelhantes, painel e administração.
    Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
 (() => {
-const VERSAO = '0.2.23-piloto';
+const VERSAO = '0.2.24-piloto';
 const CFG = window.SYSPAD_CONFIG || {};
 const CALC = window.SYSPAD_CALC;
 const $ = id => document.getElementById(id);
@@ -53,7 +53,7 @@ const RECUPERA = /type=recovery/.test(location.hash); // veio do link de nova se
 sb = window.supabase.createClient(CFG.url, CFG.chave, {auth: {persistSession: true, autoRefreshToken: true}});
 
 const ERROS = [
-  [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
+  [/invalid login credentials/i, 'E-mail ou senha incorretos. Se esqueceu a senha, clique em "Esqueci a senha" (pedir acesso de novo não troca a senha).'],
   [/email not confirmed/i, 'Seu pedido de acesso ainda aguarda a liberação do administrador do SYSPAD. Assim que ele liberar, entre com este e-mail e a sua senha.'],
   [/user already registered/i, 'Já existe um cadastro com este e-mail. Use "Entrar".'],
   [/password should be at least/i, 'A senha é curta demais. Use pelo menos 8 caracteres.'],
@@ -161,6 +161,9 @@ $('fPedir').addEventListener('submit', async e => {
       emailRedirectTo: location.origin + location.pathname}});
   b.disabled = false;
   if (error) return msg($('pMsg'), traduz(error), 'erro');
+  /* E-mail que já tem cadastro: o Supabase responde como se fosse novo, mas não muda a senha. */
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0)
+    return msg($('pMsg'), 'Este e-mail já tem cadastro no SYSPAD. Pedir acesso de novo não troca a senha. Use "Entrar" com a senha do primeiro pedido. Se não lembra, escreva o e-mail no campo de login e clique em "Esqueci a senha".', 'erro');
   $('fPedir').reset();
   if (data.session) { try { await carregaPerfil(); } catch (er) { msg($('pMsg'), traduz(er), 'erro'); } }
   else msg($('pMsg'), 'Pedido registrado. O administrador do SYSPAD recebe o aviso e libera o seu acesso. Depois disso, é só entrar com o seu e-mail e a sua senha (não precisa clicar em nenhum link).', 'ok');
