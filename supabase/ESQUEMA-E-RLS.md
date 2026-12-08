@@ -65,3 +65,11 @@ libera pessoas e não muda o próprio papel; comandante de uma unidade não vê 
 3. Authentication > URL Configuration: Site URL `https://syspad-cbmpr.github.io/` e a mesma em Redirect URLs.
 4. Authentication > Sign In / Providers > Email: deixar "Confirm email" ligado.
 5. Project Settings > API: copiar a Project URL e a chave anon/publishable para o `config.js`. Nunca usar a service_role no site.
+
+## Liberação com um clique e unidade Testador (004, dez. 2026)
+
+- O Supabase só deixa entrar quem tem o e-mail confirmado, e o e-mail de confirmação nem sempre chega. Por isso, a liberação pelo administrador passou a valer como confirmação.
+- Gatilho `syspad_libera_login` em `perfis`: quando o papel passa a ser `comandante` ou `admin`, preenche `auth.users.email_confirmed_at`. Só um administrador muda papel (RLS `perfis_alterar` + `guarda_perfil`), então ninguém se libera sozinho.
+- Gatilho `syspad_aplica_pre_cadastro` em `pre_cadastros`: um cadastro prévio feito depois do pedido aplica o papel e a unidade na hora, se o CPF bater (ou se não foi informado).
+- Unidade "Testador · fora do CBMPR (teste da ferramenta)" para quem é de outras corporações. Como comandante, o testador só vê os casos dessa unidade.
+- Cuidado: o administrador libera um e-mail que a pessoa não provou ser dela. Confira o nome, o posto e o CPF antes de clicar em "Autorizar e liberar acesso".

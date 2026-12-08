@@ -2,7 +2,7 @@
    Camada do piloto: login, histórico, casos semelhantes, painel e administração.
    Desenvolvido por: Major QOBM CBMPR Murilo Sinque de Paula */
 (() => {
-const VERSAO = '0.2.21-piloto';
+const VERSAO = '0.2.22-piloto';
 const CFG = window.SYSPAD_CONFIG || {};
 const CALC = window.SYSPAD_CALC;
 const $ = id => document.getElementById(id);
@@ -54,7 +54,7 @@ sb = window.supabase.createClient(CFG.url, CFG.chave, {auth: {persistSession: tr
 
 const ERROS = [
   [/invalid login credentials/i, 'E-mail ou senha incorretos.'],
-  [/email not confirmed/i, 'Este cadastro ainda não foi confirmado. Avise o administrador do SYSPAD.'],
+  [/email not confirmed/i, 'Seu pedido de acesso ainda aguarda a liberação do administrador do SYSPAD. Assim que ele liberar, entre com este e-mail e a sua senha.'],
   [/user already registered/i, 'Já existe um cadastro com este e-mail. Use "Entrar".'],
   [/password should be at least/i, 'A senha é curta demais. Use pelo menos 8 caracteres.'],
   [/rate limit|too many/i, 'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'],
@@ -163,7 +163,7 @@ $('fPedir').addEventListener('submit', async e => {
   if (error) return msg($('pMsg'), traduz(error), 'erro');
   $('fPedir').reset();
   if (data.session) { try { await carregaPerfil(); } catch (er) { msg($('pMsg'), traduz(er), 'erro'); } }
-  else msg($('pMsg'), 'Pedido registrado. Se o sistema pedir confirmação por e-mail, avise o administrador.', 'ok');
+  else msg($('pMsg'), 'Pedido registrado. O administrador do SYSPAD recebe o aviso e libera o seu acesso. Depois disso, é só entrar com o seu e-mail e a sua senha (não precisa clicar em nenhum link).', 'ok');
 });
 async function sair() { await sb.auth.signOut(); telaLogin(); }
 $('bSair').addEventListener('click', sair);
@@ -463,7 +463,9 @@ async function abrirAdmin() {
     <td data-l="CPF" class="nw">${esc(cpfFmt(p.cpf))}</td>
     <td data-l="Unidade"><select data-un="${p.id}" aria-label="Unidade de ${esc(p.email)}">${opcoesUn(p.unidade_id, false, 'Sem unidade')}</select></td>
     <td data-l="Papel"><select data-papel="${p.id}" aria-label="Papel de ${esc(p.email)}"${p.id === me.id ? ' disabled' : ''}>${Object.entries(PAPEIS).map(([k, v]) => `<option value="${k}"${k === p.papel ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-    <td class="acts"><button type="button" class="pri" data-salvar="${p.id}">Salvar</button><span class="ok" id="ok-${p.id}"></span></td></tr>`).join('') || '<tr><td colspan="5">Nenhum usuário.</td></tr>';
+    <td class="acts">${p.papel === 'pendente'
+      ? `<button type="button" class="pri" data-salvar="${p.id}" data-libera="1">Autorizar e liberar acesso</button>`
+      : `<button type="button" class="pri" data-salvar="${p.id}">Salvar</button>`}<span class="ok" id="ok-${p.id}"></span></td></tr>`).join('') || '<tr><td colspan="5">Nenhum usuário.</td></tr>';
   $('prUn').innerHTML = opcoesUn(null, true, 'Unidade (escolha)');
   carregaPre();
   $('aUns').innerHTML = unidades.map(u => `<li><span>${esc(u.nome)}</span><label class="ck"><input type="checkbox" data-ativa="${u.id}"${u.ativa ? ' checked' : ''}> ativa</label></li>`).join('');
@@ -473,12 +475,19 @@ $('aUsers').addEventListener('click', async e => {
   const id = b.dataset.salvar, un = document.querySelector(`[data-un="${id}"]`).value, pa = document.querySelector(`[data-papel="${id}"]`).value;
   const upd = {unidade_id: un ? Number(un) : null};
   if (id !== me.id) upd.papel = pa;
-  if (upd.papel === 'comandante' && !upd.unidade_id) { $('ok-' + id).textContent = 'Escolha a unidade.'; return; }
+  /* Pedido pendente: "Autorizar e liberar acesso" libera como comandante, salvo se o administrador escolheu outro papel. */
+  if (b.dataset.libera && upd.papel === 'pendente') upd.papel = 'comandante';
+  if (upd.papel === 'comandante' && !upd.unidade_id) { $('ok-' + id).textContent = 'Escolha a unidade (para quem é de fora do CBMPR, use "Testador").'; return; }
   b.disabled = true;
   const {error} = await sb.from('perfis').update(upd).eq('id', id);
   b.disabled = false;
-  $('ok-' + id).textContent = error ? traduz(error) : 'Salvo.';
-  if (!error && id === me.id) { me.unidade_id = upd.unidade_id; prepararSalvar(); }
+  if (error) { $('ok-' + id).textContent = traduz(error); return; }
+  if (id === me.id) { me.unidade_id = upd.unidade_id; prepararSalvar(); }
+  if (b.dataset.libera && upd.papel !== 'pendente') {
+    const p = perfisAdm.find(x => x.id === id), em = p ? p.email : 'a pessoa';
+    await abrirAdmin();
+    $('ok-' + id) && ($('ok-' + id).textContent = `Acesso liberado. Avise ${em} que já pode entrar com o e-mail e a senha que criou.`);
+  } else $('ok-' + id).textContent = 'Salvo.';
 });
 $('aUns').addEventListener('change', async e => {
   const c = e.target.closest('[data-ativa]'); if (!c) return;
@@ -508,9 +517,11 @@ $('fPre').addEventListener('submit', async e => {
   const email = $('prEmail').value.trim().toLowerCase(), cpf = soNum($('prCpf').value), papel = $('prPapel').value, un = $('prUn').value;
   if (cpf && !cpfValido(cpf)) return msg($('prMsg'), 'CPF inválido. Confira os números ou deixe em branco.', 'erro');
   if (papel === 'comandante' && !un) return msg($('prMsg'), 'Escolha a unidade do comandante.', 'erro');
-  const {error} = await sb.from('pre_cadastros').insert({email, cpf: cpf || null, papel, unidade_id: un ? Number(un) : null});
+  const {data: novo, error} = await sb.from('pre_cadastros').insert({email, cpf: cpf || null, papel, unidade_id: un ? Number(un) : null}).select('usado_em').maybeSingle();
   if (error) return msg($('prMsg'), traduz(error), 'erro');
-  $('fPre').reset(); msg($('prMsg'), `Cadastrado. Avise ${email} para entrar no SYSPAD, clicar em "Pedir acesso" e criar a própria senha.`, 'ok');
+  $('fPre').reset();
+  if (novo && novo.usado_em) { msg($('prMsg'), `${email} já tinha pedido acesso e foi liberado agora. Avise que já pode entrar com o e-mail e a senha que criou.`, 'ok'); abrirAdmin(); }
+  else msg($('prMsg'), `Cadastrado. Avise ${email} para entrar no SYSPAD, clicar em "Pedir acesso" e criar a própria senha. Ao pedir, entra liberado.`, 'ok');
   carregaPre();
 });
 $('aPre').addEventListener('click', async e => {
