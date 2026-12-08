@@ -73,3 +73,8 @@ libera pessoas e não muda o próprio papel; comandante de uma unidade não vê 
 - Gatilho `syspad_aplica_pre_cadastro` em `pre_cadastros`: um cadastro prévio feito depois do pedido aplica o papel e a unidade na hora, se o CPF bater (ou se não foi informado).
 - Unidade "Testador · fora do CBMPR (teste da ferramenta)" para quem é de outras corporações. Como comandante, o testador só vê os casos dessa unidade.
 - Cuidado: o administrador libera um e-mail que a pessoa não provou ser dela. Confira o nome, o posto e o CPF antes de clicar em "Autorizar e liberar acesso".
+
+## Papel SJD (005, dez. 2026)
+
+- `sjd` = oficial da Seção de Justiça e Disciplina. Mesmo acesso do comandante: calculadora, salvar e ver o histórico da própria unidade. Não vê outras unidades nem administra.
+- `sou_ativo()` passou a incluir `sjd`; liberar como SJD também confirma o e-mail (gatilho do 004).
