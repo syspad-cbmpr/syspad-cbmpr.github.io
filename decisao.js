@@ -698,7 +698,12 @@ function confere() {
 function recomenda(g, a) {
   const C = CALC.CLS[g.tamanho]; if (!C) return '';
   const FX = {leve: {adv: 0, imp: 1}, media: {rep: 0, det: 1}, grave: {pri: 1}};
-  if (!(a.tipo in FX[g.tamanho])) return '';
+  /* espécie de punição fora da faixa da classificação (ex.: prisão em transgressão média): recomenda a espécie e a pena da conta */
+  if (!(a.tipo in FX[g.tamanho])) {
+    const ORD = {adv: 0, rep: 1, imp: 1, det: 2, pri: 3}, acima = (ORD[a.tipo] || 0) > Math.max(...Object.keys(FX[g.tamanho]).map(k => ORD[k]));
+    return `<div class="dc rec"><p><b>Recomendação de correção.</b> A transgressão foi classificada como ${C.nome}, cuja punição vai ${C.faixa} (art. 37, I, e art. 24, parágrafo único, do RDE); a pena aplicada, ${esc(descreve(a))}, é de espécie ${acima ? 'mais grave' : 'mais branda'} que essa faixa permite. Pela conta do SYSPAD (${g.degraus ? (g.degraus === 1 ? '1 degrau' : g.degraus + ' degraus') + ' acima da pena-base' : 'pena-base'}), a pena é ${esc(g.texto)}. Se a autoridade entender que a conduta é ${acima ? (g.tamanho === 'leve' ? 'média ou grave' : 'grave') : (g.tamanho === 'grave' ? 'média ou leve' : 'leve')}, a decisão deve classificá-la assim e motivar essa classificação; mantida a classificação, recomenda-se ajustar a punição.</p>
+<p class="hint">A fixação da pena dentro da faixa legal cabe à autoridade, de forma motivada (art. 37 do RDE). Esta recomendação é apenas uma referência de conferência: confira as circunstâncias marcadas nos passos 1 a 5 antes de ajustar a decisão.</p></div>`;
+  }
   let dA;
   if (g.tamanho === 'grave') dA = a.dias && a.dias > 1 ? a.dias / 3 : 0;
   else dA = FX[g.tamanho][a.tipo] ? (a.dias ? a.dias / C.step : null) : 0;
